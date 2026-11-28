@@ -38,7 +38,7 @@ func _run_module(name: String) -> void:
 	if g == null:
 		_fail(name, "niepoprawny JSON")
 		return
-	var script_path := "res://core/%s.gd" % name
+	var script_path: String = str(g.get("gd", "res://core/%s.gd" % name))
 	if not ResourceLoader.exists(script_path):
 		_fail(name, "brak modułu " + script_path)
 		return
@@ -62,7 +62,7 @@ func _run_module(name: String) -> void:
 			bad += 1
 			failures += 1
 			if bad <= MAX_REPORT:
-				printerr("FAIL %s.%s(%s) -> %s; oczekiwano %s; różnica: %s" % [name, fn, JSON.stringify(c.args), JSON.stringify(got), JSON.stringify(c.out), path])
+				printerr("FAIL %s.%s(%s) -> %s; oczekiwano %s; różnica: %s" % [name, fn, JSON.stringify(c.args).left(160), JSON.stringify(got).left(240), JSON.stringify(c.out).left(240), path])
 		else:
 			n_ok += 1
 	print("%-8s %d/%d zgodnych (wersja źródła %s)" % [name, n_ok, g.cases.size(), g.version])

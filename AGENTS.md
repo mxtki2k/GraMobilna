@@ -59,3 +59,5 @@ Napisz `roboty/<id>.rob` (szablon: `node tools/nowa_robota.js --szablon`), uruch
 - G2: porty `ekipa`, `swiat`, `siedziba`, `finanse`, `osiedle`, `fabula`, `ubrania` (25 modułów, 47803 przypadki parytetu).
 
 - G3: porty `alledrogo`, `kontrakty`, `przetargi`, `zlecenia_ekipy`, `roboty` i scenariusz `scen` (kontrakt do końca). 30 modułów, 67373 przypadki parytetu.
+
+- G4: `janusz_godot/engine/silnik.gd` (port silnika) i `engine/scenariusz.gd` (skrypty parytetu). Nowa komenda silnika = metoda w `silnik.js` i `silnik.gd` + ewentualnie komenda w harnessie (`tools/golden.js` sekcja `silnik` i `scenariusz.gd`).

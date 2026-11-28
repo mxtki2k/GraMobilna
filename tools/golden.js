@@ -398,6 +398,89 @@ const MODULES = {
     for (let seed = 1; seed <= 80; seed++) for (const st of [undefined, 2, 3.3, 4.5]) for (const night of [false, true]) add('roll_call', 'rollCall', [{ $rng: seed }, st === undefined ? null : st, night]);
     return { source: 'prototypes/janusz/jobs.js', cases };
   },
+  silnik() {
+    const Silnik = mod('silnik.js'), Alle = mod('alledrogo.js'), Cz = mod('czas.js'), Um = mod('umowa.js'), K = mod('kontrakty.js'), J = mod('jobs.js'), Ek = mod('ekipa.js'), Ks = mod('ksiega.js'), Pr = mod('przetargi.js'), Ub = mod('ubrania.js'), Sp = mod('specjalizacje.js'), Sz = mod('szkolenia.js'); void Pr;
+    const cases = [], W = i => Ek.newWorker(Ek.CANDIDATES[i]);
+    const pv = E => { if (!E.pending) return null; const p = E.pending.prompt; return { kind: p.kind === undefined ? null : p.kind, title: p.title, text: p.text, choices: p.choices.map(c => String(c.id)) }; };
+    function playJob(E, level, call, mode, helperIdx) {
+      const cur = E.newJob(level === null || level === undefined ? -1 : level, call || undefined);
+      cur.umowa = Um.evaluate(cur.terms, cur.client, E.rnd); cur.deadline = Math.round(cur.job.deadline * cur.umowa.deadlineFactor);
+      if (helperIdx >= 0 && E.ST.crew.length > helperIdx) { cur.helper = E.ST.crew[helperIdx]; cur.helperOn = true; cur.helperPaid = 50; }
+      let res = {}, guard = 0;
+      while (guard++ < 30) { const step = cur.job.steps[cur.step], want = mode === 'cycle' ? ['dobrze', 'skrot', 'fusz'][cur.step % 3] : mode, opt = step.options.find(o => o.id === want) || step.options[0]; res = E.applyOption(cur, opt, 0.6); if (res.done) break; }
+      const out = E.settleJob(cur);
+      return { stars: out.r.stars, index: out.r.index, payout: out.r.payout, cost: out.r.cost, net: out.eco.net, minutes: out.minutes, saved: out.saved.minutes, notes: cur.notes, night: cur.night };
+    }
+    function drain(E) { const steps = [];
+      for (let i = 0; i < 24; i++) {
+        if (E.pending) { const c = pv(E); steps.push('answer:' + c.kind); E.answer(c.choices[0]); continue; }
+        if (E.collectCrew()) steps.push('crew'); else if (!E.ST.pendingMonths.length && E.checkYear()) steps.push('year'); else if (E.checkContractFinal()) steps.push('final'); else if (E.checkMonthReport()) steps.push('month');
+        else if (E.ST.done >= E.ST.nextPay) { const p = E.startPayday(); steps.push('payday:' + p.kind); if (p.kind === 'crew') E.confirmPay(p.pay); }
+        else if (E.checkClaims()) steps.push('claims'); else if (E.checkDemands()) steps.push('demands'); else break;
+      }
+      return { steps };
+    }
+    function setPath(o, path, v) { const p = path.split('.'); let c = o; for (let i = 0; i < p.length - 1; i++) c = c[p[i]]; c[p[p.length - 1]] = v; }
+    function run(seed, script) {
+      Alle.setSeq(100000);
+      const started = [], ev = []; let E = Silnik.create({ rnd: lcg(seed), storage: (() => { const m = {}; return { getItem: k => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); } }; })(),
+        view: { menu() { ev.push('menu'); }, top() { ev.push('top'); }, screen(n) { ev.push('screen:' + n); }, prompt(p) { ev.push('prompt:' + (p.kind === undefined ? '' : p.kind)); } } });
+      const startJob = (i, call) => { started.push({ i, call: clone(call) }); }, snaps = [];
+      script.forEach((c, idx) => {
+        let ret = null; const ev0 = ev.length;
+        switch (c.c) {
+          case 'set': setPath(E.ST, c.k, clone(c.v)); break;
+          case 'setMeta': setPath(E.META, c.k, clone(c.v)); break;
+          case 'call': { const a = c.a || [];
+            switch (c.f) { case 'sleepNow': E.sleepNow(); break; case 'dayOffNow': E.dayOffNow(); break; case 'vacationNow': E.vacationNow(); break; case 'ensureBoard': E.ensureBoard(); break; case 'checkYear': ret = E.checkYear(); break; case 'collectCrew': ret = E.collectCrew(); break;
+              case 'checkContractFinal': ret = E.checkContractFinal(); break; case 'checkClaims': ret = E.checkClaims(); break; case 'checkDemands': ret = E.checkDemands(); break; case 'checkMonthReport': ret = E.checkMonthReport(); break; case 'askCancel': E.askCancel(); break; case 'askNewGamePlus': E.askNewGamePlus(); break; case 'saveNow': E.save(); break;
+              case 'advanceClock': E.advanceClock(a[0]); break; case 'askContract': E.askContract(a[0]); break; case 'askTender': E.askTender(a[0]); break; case 'pickWorkerFor': E.pickWorkerFor(a[0]); break; case 'switchContract': E.switchContract(a[0]); break; case 'buyPerk': ret = E.buyPerk(a[0]); break;
+              case 'wardrobeCmd': ret = E.wardrobeCmd(a[0], a[1]); break; case 'monthReport': E.monthReport(a[0]); break; case 'weekly': ret = E.weekly(); break; case 'cash': ret = E.cash(a[0], a[1]); break; default: throw new Error('komenda ' + c.f); } break; }
+          case 'wait': { const n0 = started.length; E.waitHour(startJob); ret = { prompt: pv(E), started: started.length - n0 }; break; }
+          case 'waitUntilCall': { let rounds = 0; while (!E.pending && rounds < c.max) { rounds++; E.waitHour(startJob); } ret = { rounds };
+            if (E.pending) { const ids = pv(E).choices; ret.prompt = pv(E); const n1 = started.length; E.answer(ids[Math.min(c.answer, ids.length - 1)]); ret.started = started.length - n1; if (started.length > n1) ret.job = playJob(E, null, started[started.length - 1].call, c.mode || 'dobrze', -1); } break; }
+          case 'answer': { ret = { prompt: pv(E) }; if (E.pending) { const ids = pv(E).choices; ret.answered = E.answer(ids[c.i]); } break; }
+          case 'answerId': ret = E.answer(c.id); break;
+          case 'job': ret = playJob(E, c.level === undefined ? null : c.level, null, c.mode || 'dobrze', c.helper === undefined ? -1 : c.helper); break;
+          case 'contractStages': { const logs = []; while (E.ST.contracts.active && E.ST.contracts.active.stage < K.CONTRACTS[E.ST.contracts.active.id].stages.length) { const lv = K.stageLevel(E.KT(), E.ST.clock); E.ST.clock = lv.startAt; logs.push(playJob(E, null, lv, c.mode || 'dobrze', c.helper === undefined ? -1 : c.helper)); } ret = logs; break; }
+          case 'crewDispatch': { E.ensureBoard(); const o = E.ST.board.offers.find(x => E.crewFree(x).length); ret = { offer: o ? o.id : null }; if (o) { E.pickWorkerFor(o.id); const cv = pv(E); ret.prompt = cv; if (cv) E.answer(cv.choices[c.i || 0]); } break; }
+          case 'crewFinish': { let last = E.ST.clock; E.ST.crewJobs.forEach(j => { last = Math.max(last, j.endAt); }); E.advanceClock(last + 1); ret = { collected: E.collectCrew(), prompt: pv(E) }; if (E.pending) E.answer('ok'); break; }
+          case 'drain': ret = drain(E); break;
+          case 'payday': { const p = E.startPayday(); ret = { plan: p }; if (p.kind === 'crew') ret.pay = E.confirmPay(p.pay); break; }
+          default: throw new Error('komenda ' + c.c);
+        }
+        const snap = { i: idx, ret: clone(ret === undefined ? null : ret), prompt: pv(E), events: ev.slice(ev0), modal: E.ui.modalOpen };
+        if (c.snap) { snap.state = clone(E.ST); snap.meta = clone(E.META); } snaps.push(snap);
+      });
+      return { snaps: clone(snaps), state: clone(E.ST), meta: clone(E.META), started: started.length };
+    }
+    const add = (seed, script) => cases.push({ fn: 'run', args: [seed, script], out: run(seed, clone(script)) });
+    const setMeta = (k, v) => ({ c: 'setMeta', k, v }), S = k => ({ c: 'set', k, v: null }), set = (k, v) => ({ c: 'set', k, v }), snap = o => Object.assign({ snap: true }, o), job = (level, mode, extra) => snap(Object.assign({ c: 'job', level, mode }, extra || {})), call = (f, a) => snap({ c: 'call', f, a }), answer = i => snap({ c: 'answer', i }); void S;
+    for (const seed of [3, 11]) {
+      add(seed, [set('money', 2000), set('ledgerMoney', 2000), job(0, 'dobrze'), job(1, 'skrot'), job(2, 'fusz'), call('sleepNow'), call('dayOffNow'), set('money', 5000), set('ledgerMoney', 5000), call('vacationNow'),
+        snap({ c: 'call', f: 'wardrobeCmd', a: ['buy', 'robocze'] }), job(3, 'cycle'), job(4, 'dobrze'), call('saveNow'), snap({ c: 'drain' })]);
+      add(seed + 100, [set('money', 800), set('ledgerMoney', 800), snap({ c: 'waitUntilCall', max: 40, answer: 0, mode: 'dobrze' }), snap({ c: 'waitUntilCall', max: 40, answer: 0, mode: 'skrot' }), set('os.rival.power', 90), set('hq.tier', 0), snap({ c: 'waitUntilCall', max: 60, answer: 1, mode: 'cycle' }),
+        snap({ c: 'waitUntilCall', max: 60, answer: 2 }), set('burnout', 95), snap({ c: 'waitUntilCall', max: 60, answer: 0 }), snap({ c: 'drain' })]);
+      add(seed + 200, [set('done', 12), set('money', 9000), set('ledgerMoney', 9000), set('hq.tier', 2), call('askContract', ['lazienka']), answer(0), snap({ c: 'contractStages', mode: 'cycle' }), call('advanceClock', [20000]), call('checkContractFinal'), answer(0), call('askContract', ['kuchnia']), answer(0), call('askCancel'), answer(0), snap({ c: 'drain' })]);
+      const ratings = Array(20).fill(5), certsAll = Object.fromEntries(Object.keys(Sz.CERTS).map(k => [k, true])), xpHigh = Object.fromEntries(Object.keys(Sp.AREAS).map(k => [k, 500]));
+      add(seed + 300, [set('done', 40), set('money', 40000), set('ledgerMoney', 40000), set('hq.tier', 4), set('ratings', ratings), set('certs', certsAll), set('xp', xpHigh), call('askTender', ['blok']), answer(1), snap({ c: 'contractStages', mode: 'dobrze' }), call('advanceClock', [30000]), call('checkContractFinal'), answer(0),
+        call('askTender', ['przychodnia']), answer(0), call('askTender', ['szkola']), answer(2), snap({ c: 'drain' })]);
+      add(seed + 400, [set('money', 4000), set('ledgerMoney', 4000), set('done', 10), set('hq.tier', 2), set('crew', [W(0), W(1), W(2)]), snap({ c: 'crewDispatch', i: 0 }), snap({ c: 'crewFinish' }), snap({ c: 'crewDispatch', i: 1 }), snap({ c: 'crewDispatch', i: 0 }), snap({ c: 'crewFinish' }), job(0, 'dobrze', { helper: 0 }), job(1, 'cycle', { helper: 1 }), snap({ c: 'drain' })]);
+      let led = Ks.fresh(); for (const k of ['2027-05', '2027-09', '2027-12']) { led = Ks.book(led, k, 'zlecenia', 9000); led = Ks.book(led, k, 'materialy', -2500); for (let i = 0; i < 60; i++) led = Ks.noteJob(led, k, 120, 1); }
+      add(seed + 500, [set('money', 8000), set('ledgerMoney', 8000), set('ledger', led), set('ratings', [5, 5, 4, 5, 4, 5, 5, 4]), set('hist', [{ index: 15 }]), set('pendingYears', ['2027']), call('checkYear'), answer(1), snap({ c: 'call', f: 'buyPerk', a: ['kapital'] }), setMeta('points', 100), snap({ c: 'call', f: 'buyPerk', a: ['kapital'] }), snap({ c: 'call', f: 'buyPerk', a: ['renoma'] }), snap({ c: 'call', f: 'buyPerk', a: ['xxx'] }),
+        call('askNewGamePlus'), answer(0), job(0, 'dobrze')].map(x => (x.c === 'setMeta' ? snap(x) : x)));
+      add(seed + 600, [set('money', 3000), set('ledgerMoney', 3000), set('done', 6), set('nextPay', 3), set('crew', [W(0), W(3)]), set('oc.active', true), set('oc.history', 3), set('fin', { loans: [{ id: 1, lender: 'gienek', principal: 900, rate: 0.18, missed: 2 }, { id: 2, lender: 'kuzyn', principal: 400, rate: 0.05, missed: 0 }], tax: { risk: 60, unreported: 800, due: 120, accountant: false }, nextId: 3 }),
+        set('claims', [{ client: 'Karyna', due: 5, kind: 'reklamacja', defect: 'cieknie pod zlewem', amount: 400 }, { client: 'Mirek', due: 6, kind: 'wypadek', defect: 'upadek z drabiny', amount: 1500 }]), snap({ c: 'payday' }), snap({ c: 'call', f: 'checkClaims' }), answer(0), snap({ c: 'call', f: 'checkClaims' }), answer(1),
+        set('crew.0.mood', 10), set('crew.0.owed', 200), snap({ c: 'call', f: 'checkDemands' }), answer(0), call('advanceClock', [50000]), snap({ c: 'drain' })]);
+      add(seed + 700, [set('money', 6000), set('ledgerMoney', 6000), snap({ c: 'call', f: 'wardrobeCmd', a: ['buy', 'dres'] }), snap({ c: 'call', f: 'wardrobeCmd', a: ['buy', 'garnitur'] }), job(0, 'dobrze'), job(5, 'dobrze'), snap({ c: 'call', f: 'wardrobeCmd', a: ['wash', 2] }), snap({ c: 'call', f: 'wardrobeCmd', a: ['wear', 1] }), snap({ c: 'call', f: 'wardrobeCmd', a: ['lump', 21] }), snap({ c: 'call', f: 'wardrobeCmd', a: ['sell', 2] }),
+        set('crew', [W(1)]), snap({ c: 'call', f: 'wardrobeCmd', a: ['uni', 'zbyszek:kombinezon'] }), snap({ c: 'call', f: 'wardrobeCmd', a: ['uni', 'zbyszek:xxx'] }), job(2, 'cycle', { helper: 0 }), job(3, 'fusz', { helper: 0 })]);
+      const kit = () => Alle.makeItem({ type: 'wiertarka', tier: 2, brand: 'Hammer-Max', cond: 60, life: 6 }), items = [Alle.makeItem({ id: 7001, type: 'zestaw', tier: 2 }), Alle.makeItem({ id: 7002, type: 'klucze', tier: 3, cond: 90, life: 30 }), Alle.makeItem({ id: 7003, type: 'probnik', tier: 1, cond: 30, life: 2, hidden: true }), Alle.makeItem({ id: 7004, type: 'szpachle', tier: 2, cond: 50, life: 9, fake: true })]; void kit;
+      add(seed + 800, [set('money', 7000), set('ledgerMoney', 7000), set('inv', items), set('crew', [W(2), W(0)]), set('done', 8), job(3, 'cycle', { helper: 0 }), job(4, 'dobrze', { helper: 1 }), job(8, 'fusz'), job(9, 'cycle', { helper: 0 }), job(12, 'dobrze'), snap({ c: 'drain' })]);
+    }
+    const longScript = []; for (let i = 0; i < 16; i++) { longScript.push(job(i % 20, ['dobrze', 'skrot', 'fusz', 'cycle'][i % 4], i % 3 === 0 ? { helper: 0 } : {})); longScript.push(snap({ c: 'drain' })); if (i % 5 === 4) longScript.push(call('sleepNow')); }
+    for (const seed of [5, 17, 29]) add(seed, [set('money', 30000), set('ledgerMoney', 30000), set('crew', [W(1), W(2)]), set('unlocked', 40), set('hq.tier', 1)].concat(longScript));
+    return { source: 'prototypes/janusz/silnik.js', cases, gd: 'res://engine/scenariusz.gd' };
+  },
   rng() {
     const cases = [];
     for (const seed of [0, 1, 2, 7, 42, 12345, 2147483648, 4294967295]) { const r = lcg(seed), out = []; for (let i = 0; i < 25; i++) out.push(r()); cases.push({ fn: 'sequence', args: [seed, 25], out }); }
@@ -407,7 +490,7 @@ const MODULES = {
 
 function build(name) {
   const m = MODULES[name](), file = m.source ? path.join(ROOT, m.source) : __filename;
-  return { module: name, source: m.source, version: ver(file), cases: m.cases };
+  return { module: name, source: m.source, version: ver(file), cases: m.cases, gd: m.gd };
 }
 if (require.main === module) {
   const names = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(MODULES);

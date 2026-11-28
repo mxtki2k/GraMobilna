@@ -255,5 +255,5 @@
     return { ok: true, success: false, cost, item, text: 'Serwisant rozłożył ręce: „' + item.brand + '” nie nadaje się do naprawy. Pieniądze przepadły.' };
   }
 
-  return { ALL_JOBS, DESC, makeItem, starterKit, coverage, toolScore, repairCost, repair, TYPES, CLASSES, TIER_NAME, TIER_PRICE, SELLERS, newPrice, classForCond, genListings, refresh, removeListing, ask, buyNow, bid, tickOrders, unbox, bonus, forJob, totalBonus, failChance, breakItem, wear, dispute, refundLost, value, inventoryValue, sell };
+  return { setSeq: n => { _seq = n; }, ALL_JOBS, DESC, makeItem, starterKit, coverage, toolScore, repairCost, repair, TYPES, CLASSES, TIER_NAME, TIER_PRICE, SELLERS, newPrice, classForCond, genListings, refresh, removeListing, ask, buyNow, bid, tickOrders, unbox, bonus, forJob, totalBonus, failChance, breakItem, wear, dispute, refundLost, value, inventoryValue, sell };
 });

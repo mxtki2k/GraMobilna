@@ -355,3 +355,8 @@ static func repair(item: Dictionary, money: float, rng) -> Dictionary:
 		n2["hidden"] = false
 		return {"ok": true, "success": true, "cost": cost, "item": n2, "text": "Udało się naprawić „" + str(item.brand) + "”. Ukryta wada też zniknęła."}
 	return {"ok": true, "success": false, "cost": cost, "item": item, "text": "Serwisant rozłożył ręce: „" + str(item.brand) + "” nie nadaje się do naprawy. Pieniądze przepadły."}
+
+
+## Do testów: ustawia licznik id przedmiotów (jak setSeq w JS).
+static func set_seq(n: int) -> void:
+	_seq = n
