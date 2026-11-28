@@ -61,3 +61,4 @@ Napisz `roboty/<id>.rob` (szablon: `node tools/nowa_robota.js --szablon`), uruch
 - G3: porty `alledrogo`, `kontrakty`, `przetargi`, `zlecenia_ekipy`, `roboty` i scenariusz `scen` (kontrakt do końca). 30 modułów, 67373 przypadki parytetu.
 
 - G4: `janusz_godot/engine/silnik.gd` (port silnika) i `engine/scenariusz.gd` (skrypty parytetu). Nowa komenda silnika = metoda w `silnik.js` i `silnik.gd` + ewentualnie komenda w harnessie (`tools/golden.js` sekcja `silnik` i `scenariusz.gd`).
+- G5: `janusz_godot/render/scenes.gd` jest GENEROWANY (`node tools/zbuduj_render.js`) z `prototypes/janusz/scenes.js` transpilerem `tools/js2gd.js`; nie edytuj ręcznie. Zmiana sceny w JS = uruchom `./tests/run.sh` (parytet obrazu, moduł `scenes`). Ręczny kod: `render/pix.gd`, `render/jsrt.gd`, `tools/render/scenes_footer.gd`.

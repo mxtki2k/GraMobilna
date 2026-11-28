@@ -481,6 +481,22 @@ const MODULES = {
     for (const seed of [5, 17, 29]) add(seed, [set('money', 30000), set('ledgerMoney', 30000), set('crew', [W(1), W(2)]), set('unlocked', 40), set('hq.tier', 1)].concat(longScript));
     return { source: 'prototypes/janusz/silnik.js', cases, gd: 'res://engine/scenariusz.gd' };
   },
+  scenes() {
+    const Sc = mod('scenes.js'), J = mod('jobs.js').JOBS, ids = Object.keys(J), cases = [], rows = grid => grid.map(r => r.join('')), md5 = im => crypto.createHash('md5').update(Buffer.from(im.data.buffer, im.data.byteOffset, im.data.length)).digest('hex');
+    const r = lcg(2024), rnd = n => Math.floor(r() * n), tokensFor = id => { const t = r() < 0.7 ? ['broken'] : []; for (const st of J[id].steps) if (r() < 0.85) t.push(st.options[rnd(st.options.length)].fx); return t.filter(Boolean); };
+    const tools = Object.keys(Sc.TOOLS), looks = Object.keys(Sc.LOOK), moods = ['happy', 'worry', 'angry', 'meh'];
+    for (const id of ids) {
+      for (let k = 0; k < 8; k++) { const tk = tokensFor(id), f = rnd(8); cases.push({ fn: 'golden_job', args: [id, tk, f, {}], out: rows(Sc.job(id, tk, f, {})) }); }
+      for (let k = 0; k < 2; k++) { const tk = tokensFor(id), f = rnd(8), light = k ? [rnd(100) + 10, rnd(60) + 10, 14 + rnd(10), 36 + rnd(14)] : null; cases.push({ fn: 'golden_night', args: [id, tk, f, light], out: md5(Sc.nightRGBA(Sc.job(id, tk, f), light)) }); }
+      for (let k = 0; k < 3; k++) { const tk = tokensFor(id), f = rnd(8), o = { at: Sc.TARGETS[id] ? (Sc.TARGETS[id][rnd(Sc.TARGETS[id].length)] || [64, 36]) : [64, 36], frame: f, working: !!rnd(2), outfit: looks[rnd(looks.length)], client: ['karyna', 'mirek', 'x' + k][rnd(3)], mood: moods[rnd(4)], helper: !!rnd(2) }; cases.push({ fn: 'golden_people', args: [id, tk, f, o], out: rows(Sc.people(Sc.job(id, tk, f), o)) }); }
+      const tk = tokensFor(id), f = rnd(8), kind = tools[rnd(tools.length)], t = [0.1, 0.4, 0.62, 0.9][rnd(4)], at = [20 + rnd(90), 10 + rnd(50)]; cases.push({ fn: 'golden_action', args: [id, tk, f, kind, t, at], out: rows(Sc.action(Sc.job(id, tk, f), kind, t, at)) });
+    }
+    for (const kind of tools) for (const t of [0, 0.3, 0.8, 1]) { const at = [40 + rnd(40), 30 + rnd(20)]; cases.push({ fn: 'golden_action', args: ['kran', [], 0, kind, t, at], out: rows(Sc.action(Sc.job('kran', [], 0), kind, t, at)) }); }
+    const ups = ['alarm', 'dach', 'drzwi', 'kamery', 'ochrona', 'ogrz', 'okna', 'szyld'];
+    for (let k = 0; k < 24; k++) { const up = {}; for (const u of ups) if (r() < 0.5) up[u] = 1 + rnd(3); const o = { tier: k % 4, up, assets: { bus: rnd(4) }, season: ['wiosna', 'lato', 'jesień', 'zima'][k % 4], night: k % 3 === 0 }, f = rnd(8);
+      cases.push({ fn: 'golden_hq', args: [o, f], out: rows(Sc.hq(o, f)) }); if (k % 6 === 0) cases.push({ fn: 'golden_hq_night', args: [o, f], out: md5(Sc.nightRGBA(Sc.hq(o, f))) }); }
+    return { source: 'prototypes/janusz/scenes.js', cases, gd: 'res://render/scenes.gd' };
+  },
   rng() {
     const cases = [];
     for (const seed of [0, 1, 2, 7, 42, 12345, 2147483648, 4294967295]) { const r = lcg(seed), out = []; for (let i = 0; i < 25; i++) out.push(r()); cases.push({ fn: 'sequence', args: [seed, 25], out }); }

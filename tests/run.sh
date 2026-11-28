@@ -17,6 +17,7 @@ if command -v "$GODOT" >/dev/null 2>&1 || [ -x "$GODOT" ]; then
   "$GODOT" --headless --path . --script tests/run_tests.gd || FAIL=1
   echo "== Godot: parytet Janusza (złote dane z JS)"
   node tools/export_dane.js >/dev/null
+  node tools/zbuduj_render.js >/dev/null
   node tools/golden.js >/dev/null
   "$GODOT" --headless --path janusz_godot --import >/dev/null 2>&1 || true
   "$GODOT" --headless --path janusz_godot --script tests/parity.gd || FAIL=1
