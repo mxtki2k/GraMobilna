@@ -74,7 +74,7 @@ func _fix_args(a: Array) -> Array:
 	for v in a:
 		if typeof(v) == TYPE_DICTIONARY and v.has("$data"):
 			var tbl = JSON.parse_string(FileAccess.get_file_as_string("res://data/%s.json" % v["$data"]))
-			out.append(tbl[v.id].duplicate(true))
+			out.append(tbl[v.id].duplicate(true) if v.has("id") else tbl.duplicate(true))
 		elif typeof(v) == TYPE_DICTIONARY and v.has("$rng"):
 			out.append(load("res://core/rng.gd").new(int(v["$rng"])))
 		elif typeof(v) == TYPE_FLOAT and v == floor(v) and absf(v) < 9.0e15:

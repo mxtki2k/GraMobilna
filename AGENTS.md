@@ -57,3 +57,5 @@ Napisz `roboty/<id>.rob` (szablon: `node tools/nowa_robota.js --szablon`), uruch
 - G1: nowy moduł Godota = `janusz_godot/core/<m>.gd` + generator przypadków w `MODULES` w `tools/golden.js` (+ dane w `tools/export_dane.js`, jeśli moduł ich potrzebuje) + `./tests/run.sh`. Parytet 16119 przypadków dla 18 modułów.
 
 - G2: porty `ekipa`, `swiat`, `siedziba`, `finanse`, `osiedle`, `fabula`, `ubrania` (25 modułów, 47803 przypadki parytetu).
+
+- G3: porty `alledrogo`, `kontrakty`, `przetargi`, `zlecenia_ekipy`, `roboty` i scenariusz `scen` (kontrakt do końca). 30 modułów, 67373 przypadki parytetu.

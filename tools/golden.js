@@ -10,9 +10,9 @@ const ver = file => crypto.createHash('sha1').update(fs.readFileSync(file)).dige
 const jsPad = n => (n < 10 ? '0' : '') + n;
 const clone = v => JSON.parse(JSON.stringify(v));
 /* Argument {"$rng": ziarno} to generator: w JS funkcja lcg(ziarno), w Godocie obiekt Rng. */
-const DATA_JS = { roboty: () => mod('jobs.js').JOBS, klienci: () => mod('jobs.js').CLIENTS, kandydaci: () => Object.fromEntries(mod('ekipa.js').CANDIDATES.map(c => [c.id, c])) };
+const DATA_JS = { przetargi: () => mod('przetargi.js').TENDERS, kontrakty: () => (mod('przetargi.js'), mod('kontrakty.js').CONTRACTS), roboty: () => mod('jobs.js').JOBS, klienci: () => mod('jobs.js').CLIENTS, kandydaci: () => Object.fromEntries(mod('ekipa.js').CANDIDATES.map(c => [c.id, c])) };
 /* {"$data": "roboty", "id": "kran"} to wpis z data/*.json (w Godocie ładowany z pliku, w JS brany z modułu). */
-const rngify = a => (a && typeof a === 'object' && !Array.isArray(a) && '$rng' in a ? lcg(a.$rng) : (a && typeof a === 'object' && !Array.isArray(a) && '$data' in a ? clone(DATA_JS[a.$data]()[a.id]) : a));
+const rngify = a => (a && typeof a === 'object' && !Array.isArray(a) && '$rng' in a ? lcg(a.$rng) : (a && typeof a === 'object' && !Array.isArray(a) && '$data' in a ? clone(a.id === undefined ? DATA_JS[a.$data]() : DATA_JS[a.$data]()[a.id]) : a));
 const mod = (file) => require(path.join(SRC, file));
 /* Dodaje przypadek: gd = nazwa funkcji w GDScript, js = nazwa w JS. Argumenty klonowane, żeby nic nie mutowało wzorca. */
 const adder = (cases, M) => (gd, js, args) => cases.push({ fn: gd, args: clone(args), out: clone(M[js](...clone(args).map(rngify))) });
@@ -288,6 +288,115 @@ const MODULES = {
     for (const d of [0, 1, 2, 7, 30, 100, 365, 1000, 123456]) add('lumpeks', 'lumpeks', [d]);
     for (const s of [undefined, 0, 1, 2, 3, 5]) add('logo_mult', 'logoMult', s === undefined ? [] : [s]);
     return { source: 'prototypes/janusz/ubrania.js', cases };
+  },
+  kontrakty() {
+    const Pr = mod('przetargi.js'), M = mod('kontrakty.js'), J = mod('jobs.js'), F = mod('fuszerka.js'), cases = [], add = adder(cases, M), r = lcg(19), ids = Object.keys(M.CONTRACTS), JOBS_REF = { $data: 'roboty' }, clients = J.CLIENTS;
+    void Pr;
+    add('fresh', 'fresh', []);
+    for (const t of [0, 1, 2, 3, 4, 5, 6]) add('slots', 'slots', [t]);
+    for (const id of ids) { const c = M.CONTRACTS[id]; add('premium_of', 'premiumOf', [c]); add('tranche_of', 'trancheOf', [c]); add('quote', 'quote', [c, JOBS_REF]); }
+    for (const d of [0, 3, 4, 8, 14, 22, 32, 99]) add('available', 'available', [d]);
+    let states = [M.fresh()];
+    for (const id of ids.slice(0, 6)) for (const clock of [480, 1920, 5000, 20000.5]) for (const limit of [undefined, 1, 2, 3]) for (const opts of [undefined, {}, { priceMult: 0.85, wadium: 400 }]) {
+      const s0 = states[Math.floor(r() * states.length)], args = [s0, id, clock, JOBS_REF, opts || {}].concat(limit === undefined ? [] : [limit]);
+      add('accept', 'accept', args); const out = M.accept(clone(s0), id, clock, clone(J.JOBS), opts || {}, limit); if (out.ok && states.length < 40) states.push(out.state); }
+    for (const s of states) { add('count_active', 'countActive', [s]); for (const lim of [undefined, 1, 2, 3]) add('can_accept', 'canAccept', lim === undefined ? [s] : [s, lim]); add('promote', 'promote', [s]); for (const id of ids) add('switch_to', 'switchTo', [s, id]); if (s.active) add('cancel', 'cancel', [s]); }
+    const running = states.filter(s => s.active);
+    for (const s of running) for (const clock of [480, s.active.acceptedAt + 2000, s.active.acceptedAt + 20000]) add('stage_level', 'stageLevel', [s, clock]);
+    for (let i = 0; i < 60; i++) { const s = clone(running[i % running.length]), a = s.active, c = M.CONTRACTS[a.id]; if (a.stage >= c.stages.length) continue;
+      const job = J.JOBS[c.stages[a.stage].job], picks = job.steps.map(stp => ({ stepId: stp.id, optionId: ['dobrze', 'skrot', 'fusz'][Math.floor(r() * 3)], accuracy: +r().toFixed(3) })), res = F.evaluate(clone(job), picks, clone(clients[c.client]));
+      add('record_stage', 'recordStage', [s, res, res.payout]); add('record_stage', 'recordStage', [s, res]); }
+    for (const id of ids) for (let seed = 1; seed <= 12; seed++) { const rr = lcg(seed * 31), c = M.CONTRACTS[id]; let s = M.accept(M.fresh(), id, 480, clone(J.JOBS), seed % 2 ? {} : { wadium: 300, priceMult: 1.1 }, 1).state;
+      for (const stg of c.stages) { const job = J.JOBS[stg.job], picks = job.steps.map(stp => ({ stepId: stp.id, optionId: ['dobrze', 'skrot', 'fusz'][Math.floor(rr() * 3)], accuracy: +rr().toFixed(3) })); const res = F.evaluate(clone(job), picks, clone(clients[c.client])); s = M.recordStage(s, res, res.payout).state; }
+      const cl = Object.keys(clients)[seed % 6]; for (const late of [0, 1440 * 3, 1440 * 12]) add('final', 'final', [s, s.active.deadlineAt + late - 1439, { $data: 'klienci', id: cl }, { $rng: seed }]); }
+    return { source: 'prototypes/janusz/kontrakty.js', cases };
+  },
+  scen() {
+    const K = mod('kontrakty.js'), Pr = mod('przetargi.js'), J = mod('jobs.js'), F = mod('fuszerka.js'), Cz = mod('czas.js'), Ks = mod('ksiega.js'), cases = []; void Pr;
+    function run(seed, cid) {
+      const rng = lcg(seed), jobs = clone(J.JOBS), clients = clone(J.CLIENTS); let state = K.fresh(), clock = Cz.startClock(), money = 1000, ledger = Ks.fresh();
+      const key = Cz.dateOf(clock).monthKey, acc = K.accept(state, cid, clock, jobs, {}, 1); state = acc.state; money += acc.deposit; ledger = Ks.book(ledger, key, 'zlecenia', acc.deposit);
+      const log = [], stages = K.CONTRACTS[cid].stages.length;
+      while (state.active && state.active.stage < stages) {
+        const lv = K.stageLevel(state, clock); clock = lv.startAt; const job = jobs[lv.job];
+        const picks = job.steps.map(s => { const x = rng(), a = rng(); return { stepId: s.id, optionId: x < 0.55 ? 'dobrze' : x < 0.85 ? 'skrot' : 'fusz', accuracy: Math.round(a * 1000) / 1000 }; });
+        const j = Object.assign({}, job, { base: Math.round(job.base * lv.mult) }), r = F.evaluate(j, picks, clients[lv.client], { payMult: lv.priceMult });
+        clock += Cz.minutes(r.time, lv.slot === 'noc'); money += r.payout - r.cost; ledger = Ks.book(ledger, key, 'zlecenia', r.payout); ledger = Ks.book(ledger, key, 'materialy', -r.cost);
+        const rs = K.recordStage(state, r, r.payout); state = rs.state; log.push({ level: lv, stars: r.stars, index: r.index, payout: r.payout, cost: r.cost, hidden: rs.result.hidden.length, last: rs.last });
+      }
+      clock += 1440 * 2; const cl = clients[K.CONTRACTS[cid].client], f = K.final(state, clock, cl, rng); state = f.state; money += f.net + f.wadiumBack;
+      ledger = Ks.book(ledger, key, 'zdarzenia', f.bonus); ledger = Ks.book(ledger, key, 'reklamacje', -f.rework); ledger = Ks.book(ledger, key, 'kary', -(f.latePenalty + f.auditPenalty));
+      const fi = Object.assign({}, f); delete fi.state;
+      return { log, final: fi, money, month: Ks.summary(ledger, key, 0), clock, done: state.done, active: state.active };
+    }
+    for (const id of Object.keys(K.CONTRACTS)) for (let seed = 1; seed <= 12; seed++) cases.push({ fn: 'kontrakt_do_konca', args: [seed, id], out: clone(run(seed, id)) });
+    return { source: 'prototypes/janusz/kontrakty.js', cases };
+  },
+  przetargi() {
+    const M = mod('przetargi.js'), K = mod('kontrakty.js'), J = mod('jobs.js'), cases = [], add = adder(cases, M), ids = Object.keys(M.TENDERS), r = lcg(23); void K;
+    for (const id of ids) add('cid', 'cid', [id]);
+    const ctxs = []; for (const stars of [1, 2.25, 2.5, 2.75, 3.05, 3.3, 3.95, 4.5]) for (const tier of [0, 1, 2, 3, 4]) ctxs.push({ stars, tier, spec: { hydraulika: Math.floor(r() * 4), wykonczenia: Math.floor(r() * 4), stolarka: Math.floor(r() * 4), elektryka: Math.floor(r() * 4) } });
+    ctxs.push({ stars: 5, tier: 5, spec: { hydraulika: 3, wykonczenia: 3, stolarka: 3, elektryka: 3 } }, { stars: 0.5, tier: 0, spec: {} });
+    for (const id of ids) for (const ctx of ctxs) add('missing', 'missing', [{ $data: 'przetargi', id }, ctx]);
+    const wins = []; for (const stars of [1, 2.5, 3, 4, 5]) for (const trust of [undefined, 0, 50, -40]) for (const rp of [undefined, 0, 10, 25, 90]) for (const outfit of [undefined, 0, 0.1, -0.05]) wins.push(Object.assign({ stars }, trust === undefined ? {} : { trust }, rp === undefined ? {} : { rivalPower: rp }, outfit === undefined ? {} : { outfit }));
+    for (const w of wins) for (const b of ['low', 'std', 'high']) add('win_chance', 'winChance', [b, w]);
+    for (let seed = 1; seed <= 40; seed++) for (const b of ['low', 'std', 'high']) add('bid', 'bid', [b, wins[seed * 7 % wins.length], { $rng: seed }]);
+    for (const id of ids) for (const b of ['low', 'std', 'high']) add('terms', 'terms', [{ $data: 'przetargi', id }, b, { $data: 'roboty' }]);
+    for (const cool of [{}, { blok: 3 }, { blok: 0 }]) for (const day of [0, 3, 9, 10, 11, 100]) add('cooldown_ok', 'cooldownOk', [cool, 'blok', day]);
+    return { source: 'prototypes/janusz/przetargi.js', cases };
+  },
+  zlecenia_ekipy() {
+    const M = mod('zlecenia_ekipy.js'), J = mod('jobs.js'), E = mod('ekipa.js'), F = mod('fuszerka.js'), Cz = mod('czas.js'), cases = [], add = adder(cases, M), r = lcg(29), jobIds = Object.keys(J.JOBS), cl = Object.keys(J.CLIENTS);
+    const mk = () => { const w = E.newWorker(E.CANDIDATES[Math.floor(r() * 4)]); w.skill = num(r, 0.1, 1, 2); w.mood = num(r, 0, 100, 0); if (r() < 0.6) w.xp = { hydraulika: num(r, 0, 120, 1), wykonczenia: num(r, 0, 60, 1), stolarka: num(r, 0, 30, 1), elektryka: num(r, 0, 110, 1) }; if (r() < 0.15) delete w.diligence; return w; };
+    const certSets = [undefined, {}, { hydr: true }, { sep: true, wyk: true, stol: true, hydr: true }];
+    for (const id of cl.concat(['x'])) add('district_of', 'districtOf', [id]); for (const id of jobIds.concat(['x'])) add('difficulty', 'difficulty', [id]);
+    for (const a of ['baza', 'osiedle', 'centrum', 'wies', 'xxx']) for (const b of ['baza', 'osiedle', 'centrum', 'wies', 'yyy']) add('travel', 'travel', [a, b]);
+    for (const t of [undefined, null, 0, 1, 3, 5, 9]) add('board_size', 'boardSize', t === undefined ? [] : [t]);
+    for (let i = 0; i < 40; i++) { const w = mk(), st = ['trzezwy', 'kac', 'po-piwie', 'pijany', undefined][i % 5]; for (const j of jobIds) for (const c of certSets) { add('lvl', 'lvl', c === undefined ? [w, j] : [w, j, c]); add('can_do', 'canDo', c === undefined ? [w, j] : [w, j, c]); }
+      for (const j of jobIds.slice(0, 6)) { const offer = { job: j, client: cl[i % 6], district: 'osiedle', mult: 1.2 }; for (const c of certSets) { add('quality', 'quality', c === undefined ? [w, st === undefined ? null : st, offer] : [w, st === undefined ? null : st, offer, c]); add('accuracy', 'accuracy', c === undefined ? [w, st === undefined ? null : st, offer] : [w, st === undefined ? null : st, offer, c]); }
+        for (const half of [false, true]) for (const stars of [1, 3, 5]) add('add_xp', 'addXp', [w, j, stars, half]); add('preview', 'preview', [w, st === undefined ? null : st, offer, Object.assign({}, i % 3 === 2 ? {} : { from: ['baza', 'wies'][i % 3] }, certSets[i % 4] === undefined ? {} : { certs: certSets[i % 4] })]); } }
+    for (let seed = 1; seed <= 30; seed++) for (const n of [undefined, 4, 9]) add('make_board', 'makeBoard', [seed * 3, { $rng: seed }, [undefined, 2.5, 4.5, 0][seed % 4], jobIds, cl].concat(n === undefined ? [] : [n]).map(x => x === undefined ? null : x));
+    const deps = { evaluate: F.evaluate, rollClaim: F.rollClaim, minutes: u => Cz.minutes(u, false), jobs: J.JOBS, clients: J.CLIENTS };
+    for (let i = 0; i < 60; i++) { const w = mk(), st = ['trzezwy', 'kac', 'po-piwie', 'pijany'][i % 4], offer = { job: jobIds[i % jobIds.length], client: cl[i % 6], district: ['osiedle', 'centrum', 'wies'][i % 3], mult: 1 + (i % 5) * 0.2, id: i, day: 2 };
+      const ctx = Object.assign({ clock: 600 + i * 37, from: ['baza', 'wies', 'centrum'][i % 3] }, i % 2 ? { payMult: 1.1 + i / 100, satBonus: i % 7 } : {}, i % 3 === 0 ? { certs: { hydr: true, sep: true } } : {});
+      cases.push({ fn: 'simulate', args: clone([w, st, offer, { $rng: i + 1 }, ctx]), out: clone(M.simulate(clone(w), st, clone(offer), lcg(i + 1), deps, clone(ctx))) }); }
+    const items = [{ row: 'Ty', start: 100, end: 400, label: 'a', kind: 'kontrakt' }, { row: 'Jan', start: -50, end: 60, label: 'b', kind: 'ekipa' }, { row: 'Jan', start: 1400, end: 1500, label: 'c', kind: 'dojazd' }, { row: 'Ty', start: 2000, end: 2100, label: 'd', kind: 'ekipa' }, { row: 'Z', start: 200, end: 200, label: 'e', kind: 'ekipa' }];
+    for (const ds of [0, 1440, -1440, 1000]) add('build_plan', 'buildPlan', [ds, items]);
+    return { source: 'prototypes/janusz/zlecenia_ekipy.js', cases };
+  },
+  alledrogo() {
+    const M = mod('alledrogo.js'), cases = [], add = adder(cases, M), r = lcg(41);
+    for (const t of Object.keys(M.TYPES)) for (const tier of [1, 2, 3]) add('new_price', 'newPrice', [t, tier]);
+    for (const c of [0, 24.9, 25, 54.9, 55, 89.9, 90, 100]) for (const b of [false, true]) add('class_for_cond', 'classForCond', [c, b]);
+    for (const seed of [0, 1, 2, 7, 13, 100, 7919 * 5 + 13, 4294967295, 12345678]) for (const count of [0, 1, 8, 30]) for (const start of [undefined, 0, 40]) add('gen_listings', 'genListings', start === undefined ? [seed, count] : [seed, count, start]);
+    const markets = [null, { day: 5, listings: [{ id: 1 }, { id: 2 }], nextId: 8 }, { day: 5, listings: [{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }], nextId: 12 }, { day: 1, listings: [], nextId: 0 }];
+    for (const m of markets) for (const day of [1, 3, 5, 6, 8, 20]) for (const f of [undefined, false, true]) add('refresh', 'refresh', f === undefined ? [m, day] : [m, day, f]);
+    const lists = M.genListings(77, 40, 0); add('remove_listing', 'removeListing', [{ day: 1, listings: lists.slice(0, 5), nextId: 5 }, 3]);
+    for (let i = 0; i < lists.length; i++) { const l = lists[i]; for (let seed = 1; seed <= 3; seed++) add('ask', 'ask', [l, { $rng: seed + i }]);
+      for (const money of [0, l.price + l.shipping - 1, l.price + l.shipping, 99999]) add('buy_now', 'buyNow', [l, money]);
+      for (const mb of [1, l.price * 0.6, l.price * 1, l.price * 1.5]) for (const money of [10, 99999]) for (let seed = 1; seed <= 2; seed++) add('bid', 'bid', [l, mb, money, { $rng: seed + i }]); }
+    // przedmioty: z zamówień po dostawie, potem modyfikowane stany
+    const items = []; lists.slice(0, 30).forEach((l, i) => { const o = M.buyNow(l, 1e6); if (!o.ok) return; for (let seed = 1; seed <= 4; seed++) { const t = M.tickOrders([Object.assign({}, o.order, { eta: 1 })], lcg(seed * 11 + i)); t.arrived.forEach(a => { if (!a.lost) items.push(a.item); }); } });
+    const orders = lists.slice(0, 20).map(l => M.buyNow(l, 1e6)).filter(x => x.ok).map((x, i) => Object.assign(x.order, { eta: 1 + (i % 3) }));
+    for (let seed = 1; seed <= 25; seed++) add('tick_orders', 'tickOrders', [orders, { $rng: seed }]); add('tick_orders', 'tickOrders', [[], { $rng: 1 }]);
+    const extra = items.slice(0, 20).map((it, i) => Object.assign({}, it, { status: i % 4 === 0 ? 'zepsute' : 'sprawny', cond: [100, 70, 40, 20, 5][i % 5], life: [30, 3, 1, 0][i % 4], uses: i % 3, hidden: i % 2 === 0, fake: i % 5 === 0 }));
+    const all = items.concat(extra);
+    for (const it of all) { add('unbox', 'unbox', [it]); add('bonus', 'bonus', [it]); add('fail_chance', 'failChance', [it]); add('break_item', 'breakItem', [it]); add('wear', 'wear', [it]); add('value', 'value', [it]); add('repair_cost', 'repairCost', [it]);
+      for (let seed = 1; seed <= 3; seed++) { add('dispute', 'dispute', [it, { $rng: seed }]); for (const mode of ['honest', 'lie']) add('sell', 'sell', [it, mode, { $rng: seed }]); for (const money of [0, 50, 500]) add('repair', 'repair', [it, money, { $rng: seed }]); } }
+    for (const o of orders) add('refund_lost', 'refundLost', [o]);
+    for (const jid of Object.keys(mod('jobs.js').JOBS)) { add('for_job', 'forJob', [all, jid]); add('total_bonus', 'totalBonus', [M.forJob(all, jid)]); }
+    for (let k = 0; k < 15; k++) { const inv = all.filter((_, i) => (i + k) % 3 === 0).slice(0, 4 + (k % 6)); add('inventory_value', 'inventoryValue', [inv]); add('coverage', 'coverage', [inv]); add('tool_score', 'toolScore', [inv]); }
+    add('inventory_value', 'inventoryValue', [[]]); add('tool_score', 'toolScore', [[]]); add('total_bonus', 'totalBonus', [[]]);
+    add('make_item', 'makeItem', [{ id: 5 }]); add('make_item', 'makeItem', [{ id: 9, type: 'wiertarka', cond: 50, tier: 3 }]);
+    return { source: 'prototypes/janusz/alledrogo.js', cases };
+  },
+  roboty() {
+    const J = mod('jobs.js'), cases = [], add = adder(cases, J), jobIds = Object.keys(J.JOBS);
+    for (const id of jobIds) { const n = J.JOBS[id].steps.length; for (let step = -1; step <= n; step++) for (let seed = 1; seed <= 8; seed++) add('roll_surprise', 'rollSurprise', [id, step, { $rng: seed * 5 + step }]); for (const s of (J.SURPRISES[id] || [])) add('get_surprise', 'getSurprise', [id, s.id]); add('get_surprise', 'getSurprise', [id, 'nie-ma']); }
+    add('get_surprise', 'getSurprise', ['nie-ma-roboty', 'x']);
+    for (const night of [false, true]) for (const st of [undefined, null, 0, 1.5, 2.5, 3.5, 5]) for (const w of [undefined, null, 0, 1, 3, 5, 9]) add('call_chance', 'callChance', [night, st === undefined ? null : st, w === undefined ? null : w]);
+    for (let seed = 1; seed <= 80; seed++) for (const st of [undefined, 2, 3.3, 4.5]) for (const night of [false, true]) add('roll_call', 'rollCall', [{ $rng: seed }, st === undefined ? null : st, night]);
+    return { source: 'prototypes/janusz/jobs.js', cases };
   },
   rng() {
     const cases = [];

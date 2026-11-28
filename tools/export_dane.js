@@ -19,3 +19,10 @@ fs.writeFileSync(path.join(OUT, 'osiedle.json'), JSON.stringify({ CONTACTS: Os.C
 fs.writeFileSync(path.join(OUT, 'fabula.json'), JSON.stringify(Fa.BEATS));   // funkcje (when, requires) JSON pomija: warunki są w fabula.gd
 fs.writeFileSync(path.join(OUT, 'ubrania.json'), JSON.stringify({ OUTFITS: Ub.OUTFITS, UNIFORMS: Ub.UNIFORMS, TASTE: Ub.TASTE, MESSY: Ub.MESSY }));
 console.log('data: kandydaci, siedziba, osiedle, fabula (' + Fa.BEATS.length + ' scen), ubrania');
+const Al = require(path.join(SRC, 'alledrogo.js')), Pr = require(path.join(SRC, 'przetargi.js')), Kt = require(path.join(SRC, 'kontrakty.js'));
+fs.writeFileSync(path.join(OUT, 'alledrogo.json'), JSON.stringify({ TYPES: Al.TYPES, ALL_JOBS: Al.ALL_JOBS, CLASSES: Al.CLASSES, SELLERS: Al.SELLERS, DESC: Al.DESC }));
+fs.writeFileSync(path.join(OUT, 'przetargi.json'), JSON.stringify(Pr.TENDERS));
+fs.writeFileSync(path.join(OUT, 'kontrakty.json'), JSON.stringify(Kt.CONTRACTS));   // po wczytaniu przetargów: zawiera też p_*
+fs.writeFileSync(path.join(OUT, 'niespodzianki.json'), JSON.stringify(Jb.SURPRISES));
+fs.writeFileSync(path.join(OUT, 'poziomy.json'), JSON.stringify(Jb.LEVELS));
+console.log('data: alledrogo, przetargi (' + Object.keys(Pr.TENDERS).length + '), kontrakty (' + Object.keys(Kt.CONTRACTS).length + '), niespodzianki, poziomy (' + Jb.LEVELS.length + ')');
