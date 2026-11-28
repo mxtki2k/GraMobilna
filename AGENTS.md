@@ -51,3 +51,5 @@ Napisz `roboty/<id>.rob` (szablon: `node tools/nowa_robota.js --szablon`), uruch
 
 - Samouczek (`samouczek.js`): dymek prowadzi przez pierwsze zlecenie i menu, ❓ uruchamia wycieczkę po menu, a w menu jest jedna podpowiedź „co dalej” (💡). Postęp w `zlecenia_tut`. Testy: `tests/samouczek.test.js`, scenariusz 9 w `tests/scenariusze.test.js` (harness domyślnie wyłącza samouczek, `H.start({tutorial:true})` włącza).
 - Nowe roboty (osiem, z własnymi scenami): spłuczka, lodówka, zamek, lampa, rolety, skrzynka bezpieczników, bojler, pralka. Generator tekstów w `roboty/*.rob`, sceny w `genericScene` (tła: korytarz, piwnica; obiekty: muszla, lodowka, zamek, lampa, rolety, skrzynka, bojler, pralka). Razem 58 poziomów.
+
+- Stopniowe odblokowania: `Samouczek.FEATURES` (próg = liczba zakończonych zleceń; Nowa Gra+ ma wszystko od początku). Start: tylko kafelki; po 1 zleceniu Czekanie, 2 Alle, 3 umowy, 4 Ekipa, 5 dojazd, 6 Siedziba, 7 Szafa, 8 Finanse, 9 Kontrakty, 10 Osiedle, 11 Plan dnia, 12 Fabuła, 14 Przetargi, 25 Prestiż. Nowość ogłasza dymek po powrocie do menu. Harness domyślnie odblokowuje wszystko (`progressive:true` włącza stopniowo).

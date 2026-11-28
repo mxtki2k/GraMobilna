@@ -31,6 +31,7 @@ async function start(opts) {
       w.__errors = []; w.addEventListener('error', e => w.__errors.push(String(e.message || e.error)));
       const st = w.setTimeout.bind(w); w.setTimeout = (fn, ms, ...a) => st(fn, ms > 20 ? 1 : ms, ...a);
       let tt = 0; w.performance.now = () => (tt += 16);
+      if (opts.progressive !== true && opts.tutorial !== true) store.setItem('zlecenia_meta', '{"games":2}');   // domyślnie wszystkie funkcje odblokowane (jak w Nowej Grze+)
       if (opts.tutorial !== true) store.setItem('zlecenia_tut', '{"off":true}');
       if (opts.storage) for (const k of Object.keys(opts.storage)) store.setItem(k, opts.storage[k]);
     },

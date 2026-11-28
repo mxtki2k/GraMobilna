@@ -93,13 +93,26 @@ async function dismiss(g) { for (let k = 0; k < 6 && g.visible('#modal'); k++) a
   { // 9. samouczek: dymek prowadzi przez pierwsze zlecenie, a ❓ uruchamia wycieczkę po menu
     const g = await H.start({ seed: 27, tutorial: true }); await g.click('#mchoices button[data-i="0"]'); await g.settle(3);
     assert(g.visible('#coach'), 'dymek na starcie'); assert(/Zacznij od zlecenia/.test(g.text('#ctext'))); assert(g.$('.tile.tutglow'), 'kafelek podświetlony');
-    await g.click('.tile:not([disabled])'); assert(g.visible('#coach') && /Umowa/.test(g.text('#ctext')) && g.$('#umOk.tutglow'), 'krok umowy'); assert(g.state().ratings.length === 0);
-    await g.click('#umOk'); for (let k = 0; k < 4 && !/Każdy krok|Dojazd|Pomocnik|znacznik/.test(g.text('#ctext')); k++) await g.settle(2);
+    await g.click('.tile:not([disabled])'); assert(!g.visible('#umOk'), 'na początku bez ekranu umowy'); assert(g.visible('#coach') && /Każdy krok/.test(g.text('#ctext')) && g.$('.opts.tutglow'), 'krok pierwszej roboty');
     assert(g.visible('#coach'), 'dymek przy wyborze'); await g.click('#cSkip'); assert(!g.visible('#coach')); assert.strictEqual(JSON.parse(g.w.localStorage.getItem('zlecenia_tut')).off, true, 'pominięcie zapamiętane');
     g.z().renderMenu(); await g.settle(2); assert(!g.visible('#coach'), 'po pominięciu cisza');
-    await g.click('#help'); assert(g.visible('#coach') && g.$('.stats.tutglow'), 'wycieczka zaczyna się od statystyk'); await g.click('#cNext'); assert(g.$('.tabs6.tutglow'));
-    await g.click('#cNext'); await g.click('#cNext'); assert(g.$('.accs.tutglow')); assert.strictEqual(g.text('#cNext'), 'Gotowe'); await g.click('#cNext'); assert(!g.visible('#coach'));
+    await g.click('#help'); assert(g.visible('#coach') && g.$('.stats.tutglow'), 'wycieczka zaczyna się od statystyk'); await g.click('#cNext'); assert(g.$('.tiles.tutglow'), 'zakładek jeszcze nie ma, więc kafelki');
+    await g.click('#cNext'); assert(!g.visible('#coach'), 'koniec wycieczki (reszty nie ma, bo nieodblokowane)');
     const tip = g.$('#tip'); assert(tip && /💡/.test(tip.textContent), 'podpowiedź w menu'); assert.deepStrictEqual(g.errors(), []); g.close(); t('samouczek: prowadzenie, pominięcie i wycieczka ❓');
+  }
+  { // 10. stopniowe odblokowania: na starcie tylko kafelki, potem funkcje przychodzą z kolejnymi zleceniami
+    const g = await H.start({ seed: 28, progressive: true, storage: { zlecenia_tut: '{"off":false}' } }); await g.click('#mchoices button[data-i="0"]'); await g.settle(3);
+    const S = g.state(), Z = g.z();
+    assert(!g.$('.tabs6') && !g.$('details.acc') && !g.$('.grid3'), 'na starcie żadnych zakładek ani sekcji'); assert(g.$$('.tile').length >= 1); assert(!g.$('#clock small'), 'bez linii zmęczenia'); assert(g.$('#plus').parentNode.hidden, 'bez wyniku miesiąca');
+    await runJob(g, 0); await g.click('#next'); await dismiss(g); assert.strictEqual(S.done, 1); await g.settle(3);
+    assert(g.$('#accWait'), 'po pierwszym zleceniu: czekanie'); assert(!g.$('#goAlle') && !g.$('.tabs6'), 'jeszcze bez Alle');
+    assert(g.visible('#coach'), 'jest dymek po zleceniu'); await g.click('#cSkip');
+    S.done = 2; Z.renderMenu(); await g.settle(2); assert(g.$('#goAlle') && !g.$('#goCrew'), 'po 2 zleceniach: Alle');
+    S.done = 4; Z.renderMenu(); await g.settle(2); assert(g.$('#goCrew') && !g.$('#goHq'), 'po 4 zleceniach: Ekipa');
+    S.done = 30; Z.renderMenu(); await g.settle(2);
+    for (const id of ['#goCrew', '#goHq', '#goFin', '#goOs', '#goStory', '#goAlle', '#goPlan', '#goWardrobe', '#goPrestige', '#accWait']) assert(g.$(id), 'odblokowane: ' + id);
+    S.done = 0; Z.renderMenu(); await g.settle(2); assert(!g.$('.tabs6'), 'po zerowaniu znów pusto');
+    assert.deepStrictEqual(g.errors(), []); g.close(); t('stopniowe odblokowania funkcji menu');
   }
   console.log('scenariusze: ' + n + ' OK');
 })().catch(e => { console.error(e); process.exit(1); });

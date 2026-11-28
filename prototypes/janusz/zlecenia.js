@@ -9,6 +9,7 @@
   const E = Silnik.create({ rnd, storage: { getItem: lsGet, setItem: lsSet } });
   E.load();
   const { ST, META, fresh, withMeta, saveMeta, bookKey, cash, syncLedger, monthSummary, advanceClock, save, reputation, co, KT, cLimit, specM, specLevels, extraPay, callP, clothesPrice, estimateFor, perHourTxt, refBonus, applyToolSale, settleJob, crewBusy, crewFree, ensureBoard, tenderCtx, yearStats } = E;
+  const F = id => Samouczek.isOn(id, { done: ST.done, games: META.games });   // funkcje odblokowują się po kolejnych zleceniach
   const { weekly, checkDemands, checkClaims, checkMonthReport, formalCtx, newJob, applyOption, sleepNow, dayOffNow, vacationNow, askTender, askContract, askCancel, switchContract, checkContractFinal, collectCrew, checkYear, pickWorkerFor, dispatchCrew } = E;
   const waitHour = () => E.waitHour(startJob);
   /* Zegar widoczny dla gracza: w trakcie zlecenia startowy + postęp pracy. */
@@ -39,17 +40,20 @@
   function renderTop() {
     $('money').textContent = zl(ST.money);
     $('rep').textContent = co().stars.toFixed(1).replace('.', ',') + ' ★';
-    const ms = monthSummary(), pl = $('plus'); pl.textContent = signed(ms.plus); pl.className = ms.plus >= 0 ? 'pos' : 'neg';
+    const ms = monthSummary(), pl = $('plus'); pl.textContent = signed(ms.plus); pl.className = ms.plus >= 0 ? 'pos' : 'neg'; pl.parentNode.hidden = !F('finanse');
     $('plusl').textContent = 'Plus: ' + Czas.monthName(bookKey());
     const vc = viewClock(), n = Czas.isNight(vc);
     $('clock').innerHTML = (n ? '🌙' : '☀️') + ' ' + Czas.label(vc) + ' · ' + (n ? 'noc' : 'dzień') + '<br><small>zmęczenie: ' + Zmeczenie.label(ST.fatigue) + ' (' + Math.round(ST.fatigue) + '%) · wypalenie: ' + Wypalenie.label(ST.burnout) + ' (' + Math.round(ST.burnout) + '%)</small>';
+    if (!F('czekanie')) $('clock').querySelectorAll('br, small').forEach(e => e.remove());
     $('clockbar').className = 'clockbar' + (n ? ' night' : '');
   }
   function stars(n) { return '★'.repeat(n) + '☆'.repeat(5 - n); }
   /* Menu mieści się na jednym ekranie: kafelki poziomów (6 na stronę), reszta w zwijanych sekcjach. */
   let lvPage = null;
+  const accsHTML = html => html ? '<div class="accs">' + html + '</div>' : '';
+  const TABF = { goCrew: 'ekipa', goHq: 'siedziba', goFin: 'finanse', goOs: 'osiedle', goStory: 'fabula', goAlle: 'alle' };
   const LV_PER = 6;
-  const acc = (title, html, open) => html ? '<details class="acc"' + (open ? ' open' : '') + '><summary>' + title + '</summary><div class="accbody">' + html + '</div></details>' : '';
+  const acc = (title, html, open, id) => html ? '<details class="acc"' + (id ? ' id="' + id + '"' : '') + (open ? ' open' : '') + '><summary>' + title + '</summary><div class="accbody">' + html + '</div></details>' : '';
   function levelTile(i) {
     const l = LEVELS[i], job = JOBS[l.job], cl = CLIENTS[l.client], locked = i + 1 > ST.unlocked, b = ST.best[i];
     if (locked) return '<button class="lvl tile" data-i="' + i + '" disabled><span class="av">🔒</span><b>' + (i + 1) + '. ???</b><small>odblokuj poprzednie</small></button>';
@@ -66,22 +70,23 @@
     if (lvPage === null) { const first = vis.findIndex(i => i < ST.unlocked && !ST.best[i]); lvPage = Math.floor((first < 0 ? 0 : first) / LV_PER); }
     lvPage = Math.max(0, Math.min(pages - 1, lvPage));
     const tabs = [['goCrew', '👷', 'Ekipa', ST.crew.some(w => Ekipa.demand(w))], ['goHq', '🏢', 'Siedziba'], ['goFin', '💼', 'Finanse', Finanse.debt(ST.fin) > 0], ['goOs', '🏘️', 'Osiedle'], ['goStory', '📖', 'Fabuła'], ['goAlle', '🛒', 'Alle', ST.orders.length > 0]]
-      .map(t => '<button class="tabbtn mini' + (t[3] ? ' alert' : '') + '" id="' + t[0] + '">' + t[1] + '<br>' + t[2] + '</button>').join('');
-    const menuTip = Samouczek.tip(tutFacts()), kt = contractsHTML(), tn = tendersHTML(), bd = boardHTML();
+      .filter(t => F(TABF[t[0]])).map(t => '<button class="tabbtn mini' + (t[3] ? ' alert' : '') + '" id="' + t[0] + '">' + t[1] + '<br>' + t[2] + '</button>').join('');
+    const menuTip = Samouczek.tip(tutFacts()), kt = F('kontrakty') ? contractsHTML() : '', tn = F('przetargi') ? tendersHTML() : '', bd = F('ekipa') ? boardHTML() : '';
     const kN = (KT().active ? 1 : 0) + KT().others.length;
-    $('menu').innerHTML = flash + '<div class="tabs6">' + tabs + '</div>' +
+    $('menu').innerHTML = flash + (tabs ? '<div class="tabs6">' + tabs + '</div>' : '') +
       '<button class="tipbtn" id="tip">💡 ' + menuTip.text + '</button>' +
       '<div class="lvhead"><h3>Zlecenia</h3><span><button id="lvPrev" ' + (lvPage <= 0 ? 'disabled' : '') + '>◀</button> <b>' + (lvPage + 1) + '/' + pages + '</b> <button id="lvNext" ' + (lvPage >= pages - 1 ? 'disabled' : '') + '>▶</button></span></div>' +
       '<div class="tiles">' + vis.slice(lvPage * LV_PER, lvPage * LV_PER + LV_PER).map(levelTile).join('') + '</div>' +
-      '<div class="accs">' + acc('📋 Kontrakty' + (kN ? ' (' + kN + ')' : ''), kt, !!KT().active) + acc('🏛️ Przetargi', tn, false) + acc('👷 Dla ekipy', bd, false) + acc('⏳ Czekanie', waitHTML(), false) + '</div>' +
-      '<div class="grid3"><button id="goPlan" class="tabbtn mini">📅<br>Plan dnia</button><button id="goWardrobe" class="tabbtn mini">👔<br>Szafa</button><button id="goPrestige" class="tabbtn mini">🏆<br>' + META.points + ' pkt</button></div>';
+      accsHTML(acc('📋 Kontrakty' + (kN ? ' (' + kN + ')' : ''), kt, !!KT().active, 'accKontrakty') + acc('🏛️ Przetargi', tn, false, 'accPrzetargi') + acc('👷 Dla ekipy', bd, false, 'accEkipa') + acc('⏳ Czekanie', F('czekanie') ? waitHTML() : '', false, 'accWait')) +
+      (F('plan') || F('szafa') || F('prestiz') ? '<div class="grid3">' + (F('plan') ? '<button id="goPlan" class="tabbtn mini">📅<br>Plan dnia</button>' : '') + (F('szafa') ? '<button id="goWardrobe" class="tabbtn mini">👔<br>Szafa</button>' : '') + (F('prestiz') ? '<button id="goPrestige" class="tabbtn mini">🏆<br>' + META.points + ' pkt</button>' : '') + '</div>' : '');
     $('tip').onclick = () => tipAction(menuTip.action);
     $('lvPrev').onclick = () => { lvPage--; renderMenu(); }; $('lvNext').onclick = () => { lvPage++; renderMenu(); };
     bindContracts(); bindBoard(); bindTenders();
     { const ev = Sezon.active(ST.clock); if (ev.length) $('menu').insertAdjacentHTML('afterbegin', ev.map(e => '<div class="banner">' + e.em + ' <b>' + e.name + '</b>: ' + e.text + (e.demand ? ' Popyt: ' + Object.entries(e.demand).map(([j, m]) => (JOBS[j] ? JOBS[j].title.toLowerCase() : j) + ' ×' + String(m).replace('.', ',')).join(', ') + '.' : '') + (e.pay ? ' Wypłaty ×' + String(e.pay).replace('.', ',') + '.' : '') + (e.toolPrice ? ' Narzędzia ×' + String(e.toolPrice).replace('.', ',') + '.' : '') + '</div>').join('')); }
-    $('goPlan').onclick = () => renderPlan(0); $('goWardrobe').onclick = renderWardrobe; $('goPrestige').onclick = renderPrestige;
-    $('wait').onclick = waitHour; $('sleep').onclick = sleepNow; $('dayoff').onclick = dayOffNow; $('vac').onclick = vacationNow;
-    $('goCrew').onclick = renderCrew; $('goHq').onclick = renderHq; $('goFin').onclick = renderFin; $('goOs').onclick = renderOs; $('goStory').onclick = renderStory; $('goAlle').onclick = renderAlle;
+    const on = (id, fn) => { const b = $(id); if (b) b.onclick = fn; };
+    on('goPlan', () => renderPlan(0)); on('goWardrobe', renderWardrobe); on('goPrestige', renderPrestige);
+    on('wait', waitHour); on('sleep', sleepNow); on('dayoff', dayOffNow); on('vac', vacationNow);
+    on('goCrew', renderCrew); on('goHq', renderHq); on('goFin', renderFin); on('goOs', renderOs); on('goStory', renderStory); on('goAlle', renderAlle);
     nextEvent();
   }
   // ---------- ekipa na własnych zleceniach (faza B) ----------
@@ -209,7 +214,7 @@
   function afterUmowa() { if (ST.crew.length) pickHelper(); else transport(); }
   const dueNote = () => { const d = cur.dueSpec; if (!d) return ''; const T = Terminy; return '<div class="banner">⏰ Zlecenie terminowe: ' + d.name + '. Skończ do <b>' + Czas.hm(d.dueAt) + '</b> (masz ' + Czas.fmtMin(d.allowed) + ' od startu). Spóźnienie: kara ' + Math.round(d.pct * 100) + '% wypłaty za każde zaczęte ' + T.BLOCK + ' min (max ' + Math.round(T.CAP * 100) + '%). Szybciej niż w 80% czasu: premia ' + Math.round(T.BONUS * 100) + '%. Wypłata ×' + String(d.pay).replace('.', ',') + '.' + (d.kind === 'ostry' ? ' Solidna robota się nie zmieści. Ktoś będzie musiał iść na skróty.' : '') + '</div>'; };
   const outfitFx = () => E.outfitFx(cur);
-  const outfitNote = () => { const it = Ubrania.current(ST.wardrobe), o = Ubrania.OUTFITS[it.id], e = cur.outfit; return '<div class="hint">' + Pix.icon(o.icon, 'inline') + ' Ubiór: <b>' + o.name + '</b> (stan ' + Math.round(it.cond) + '%' + (it.dirty ? ', brudny' : '') + '). Wrażenie u klienta: ' + (e.imp > 0.3 ? 'świetne' : e.imp > 0.05 ? 'dobre' : e.imp > -0.1 ? 'obojętne' : 'złe') + ' (' + (e.satBonus >= 0 ? '+' : '') + e.satBonus + ' pkt zadowolenia, wypłata ×' + String(e.pay).replace('.', ',') + '). <button id="chgOutfit" style="min-height:32px;padding:0 8px">Przebierz się</button></div>'; };
+  const outfitNote = () => { if (!F('szafa')) return ''; const it = Ubrania.current(ST.wardrobe), o = Ubrania.OUTFITS[it.id], e = cur.outfit; return '<div class="hint">' + Pix.icon(o.icon, 'inline') + ' Ubiór: <b>' + o.name + '</b> (stan ' + Math.round(it.cond) + '%' + (it.dirty ? ', brudny' : '') + '). Wrażenie u klienta: ' + (e.imp > 0.3 ? 'świetne' : e.imp > 0.05 ? 'dobre' : e.imp > -0.1 ? 'obojętne' : 'złe') + ' (' + (e.satBonus >= 0 ? '+' : '') + e.satBonus + ' pkt zadowolenia, wypłata ×' + String(e.pay).replace('.', ',') + '). <button id="chgOutfit" style="min-height:32px;padding:0 8px">Przebierz się</button></div>'; };
   function changeOutfit() {
     E.ui.modalOpen = true; $('mtitle').textContent = '👔 W co się ubierasz?'; $('mtext').textContent = cur.client.name + (formalCtx(cur.level) ? ' (oficjalnie, przetarg)' : '') + ', ' + cur.job.title + (Ubrania.messy(cur.job.id) >= 0.5 ? ' (brudna robota)' : '') + '.';
     $('mchoices').innerHTML = ST.wardrobe.owned.map(it => { const o = Ubrania.OUTFITS[it.id], e = Ubrania.effect(it, cur.client.id, { formal: formalCtx(cur.level), job: cur.job.id }); return '<button data-u="' + it.uid + '">' + Pix.icon(o.icon, 'inline') + ' ' + o.name + (it.uid === ST.wardrobe.worn ? ' (masz na sobie)' : '') + '<small>stan ' + Math.round(it.cond) + '%' + (it.dirty ? ' · brudny' : '') + ' · wrażenie ' + (e.imp >= 0 ? '+' : '') + e.imp.toFixed(1).replace('.', ',') + ' · wypłata ×' + String(e.pay).replace('.', ',') + '</small></button>'; }).join('') + '<button data-u="">Zostaw jak jest<small>bez zmiany</small></button>'; $('modal').hidden = false;
@@ -218,7 +223,16 @@
   const nightNote = () => cur.night ? '<div class="banner">🌙 Zlecenie nocne: dopłata ×' + String(Czas.NIGHT.payMult).replace('.', ',') + ', ale ciemno (celność −' + Math.round(Czas.NIGHT.accPenalty * 100) + ' pkt), robota trwa o 10% dłużej, więcej wypadków i kontroli policji, ekipa częściej nie przychodzi. Klient jest zaspany, więc mniej zauważa.</div>' : '';
 
   // ---------- umowa: faktura, kosztorys, termin ----------
+  /* Przed odblokowaniem umów: warunki domyślne, bez ekranu wyboru. */
+  function autoUmowa() {
+    const t = cur.terms, c = cur.client;
+    cur.umowa = Umowa.evaluate(t, c, rnd, { detectMult: cur.outfit.detect }); cur.notes.push(...cur.umowa.notes);
+    if (cur.level.contract && cur.level.contract.stage === 0) KT().active.terms = Object.assign({}, t);
+    cur.deadline = Math.round(cur.job.deadline * cur.umowa.deadlineFactor);
+    afterUmowa();
+  }
   function umowa() {
+    if (!F('umowa')) { autoUmowa(); return; }
     const t = cur.terms, c = cur.client, ni = Umowa.needsInvoice(c);
     const seg = (key, opts) => '<div class="seg" data-key="' + key + '">' + opts.map(o => '<button data-v="' + o[0] + '" class="' + (String(t[key]) === String(o[0]) ? 'on' : '') + '">' + o[1] + '</button>').join('') + '</div>';
     const sea = cur.season, dm = Kalendarz.demandMult(sea, cur.job.id), est = estimateFor(cur.level, { terms: t });
@@ -262,6 +276,7 @@
 
   // ---------- dylemat: kto zawozi materiały (tylko ci, którzy jadą na zlecenie) ----------
   function transport() {
+    if (!F('dojazd') && !(cur.level.contract && cur.level.contract.stage > 0)) { doDrive('owner', true); return; }
     if (cur.level.contract && cur.level.contract.stage > 0) { cur.timeAdj += 1; cur.notes.push('🧱 Materiały i narzędzia już są na miejscu z pierwszego dnia kontraktu. Bez dojazdu.'); save(); renderJob(); return; }
     const drivers = cur.helper && cur.helperOn && !(cur.helper.outJobs > 0) ? [cur.helper] : [];
     const riskTxt = (w, mode) => { const stt = cur.states[w.id] || 'trzezwy', r = Swiat.driveRisk(w, stt, ST.world, mode); return '<span class="chip">wypadek: ' + Swiat.band(r.accident) + '</span><span class="chip">policja: ' + Swiat.band(r.police) + '</span>'; };
@@ -783,25 +798,40 @@
   mus.onclick = () => { Dzwieki.toggleMusic(); paintMus(); }; paintMus();
   // ---------- samouczek i podpowiedzi ----------
   const TUT = Samouczek.create({ getItem: lsGet, setItem: lsSet }, { off: !!window.__bezSamouczka });
-  let coachStep = null;
+  let coachStep = null, tutSeq = 0;
   function tutFacts() {
-    return { done: ST.done, money: ST.money, claims: ST.claims.length, fatigue: ST.fatigue, crew: ST.crew.length, toolsWeak: ST.inv.length <= 1, contractReady: Kontrakty.available(ST.done).length > 0, activeContract: !!KT().active, hqTier: ST.hq.tier };
+    return { done: ST.done, money: ST.money, claims: ST.claims.length, fatigue: ST.fatigue, crew: ST.crew.length, toolsWeak: ST.inv.length <= 1, contractReady: Kontrakty.available(ST.done).length > 0, activeContract: !!KT().active, hqTier: ST.hq.tier, waitOn: F('czekanie'), crewOn: F('ekipa'), alleOn: F('alle'), contractsOn: F('kontrakty'), hqOn: F('siedziba') };
   }
   function openAcc(word) { const d = Array.from(document.querySelectorAll('#menu details.acc')).find(x => x.firstChild && x.firstChild.textContent.indexOf(word) >= 0); if (d) { d.open = true; d.scrollIntoView({ block: 'nearest' }); } }
   function tipAction(a) { if (a === 'goCrew') renderCrew(); else if (a === 'goAlle') renderAlle(); else if (a === 'goHq') renderHq(); else if (a === 'contracts') openAcc('Kontrakty'); else if (a === 'wait') openAcc('Czekanie'); }
   function tutHide() { $('coach').hidden = true; document.body.classList.remove('coaching'); document.querySelectorAll('.tutglow').forEach(e => e.classList.remove('tutglow')); coachStep = null; }
   function coachShow(s, label) {
-    const el = document.querySelector(s.sel); if (!el || el.closest('[hidden]')) return false;
-    coachStep = s; el.classList.add('tutglow'); $('ctext').textContent = s.text; $('cNext').textContent = label; $('coach').hidden = false; document.body.classList.add('coaching'); if (el.scrollIntoView) el.scrollIntoView({ block: 'center' }); return true;
+    const el = s.sel ? document.querySelector(s.sel) : null; if (!s.unlock && (!el || el.closest('[hidden]'))) return false;
+    coachStep = s; if (el) el.classList.add('tutglow'); $('ctext').textContent = s.text; $('cNext').textContent = label; $('coach').hidden = false; document.body.classList.add('coaching'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center' }); return true;
   }
-  function tutShow(ctx) { tutHide(); const s = TUT.next(ctx, tutFacts()); if (s) coachShow(s, s.act ? 'OK' : 'Dalej ›'); }
-  function tour(i) { tutHide(); const s = Samouczek.TOUR[i]; if (!s) return; if (coachShow(Object.assign({}, s, { tour: i }), i + 1 < Samouczek.TOUR.length ? 'Dalej ›' : 'Gotowe')) $('coach').dataset.tour = i; }
-  $('cNext').onclick = () => { const s = coachStep; if (!s) return; if (s.tour !== undefined) { tour(s.tour + 1); return; } TUT.done(s.id); tutShow(s.ctx); };
+  /* Ogłoszenie nowo odblokowanej funkcji (po zleceniu, przy powrocie do menu). Zwraca true, gdy coś pokazało. */
+  function unlockShow() {
+    const g = { done: ST.done, games: META.games };
+    if (!ST.seenFeat) { ST.seenFeat = {}; if (ST.done > 0) Samouczek.newly(g, {}).forEach(f => { ST.seenFeat[f.id] = 1; }); return false; }   // starsze zapisy: bez lawiny ogłoszeń
+    const list = Samouczek.newly(g, ST.seenFeat); if (!list.length) return false;
+    if (!TUT.enabled() || META.games >= 2) { list.forEach(f => { ST.seenFeat[f.id] = 1; }); return false; }
+    const f = list[0]; return coachShow({ id: 'u_' + f.id, ctx: 'menu', sel: f.sel, text: f.text, act: true, unlock: f.id }, 'OK');
+  }
+  function tutShow(ctx) {
+    tutHide(); if (ctx === 'menu' && unlockShow()) return;
+    const skip = []; let s;
+    while ((s = TUT.next(ctx, tutFacts(), skip))) { if (coachShow(s, s.act ? 'OK' : 'Dalej ›')) return; skip.push(s.id); }
+  }
+  function tour(i) {
+    tutHide();
+    for (let k = i; k < Samouczek.TOUR.length; k++) { const s = Samouczek.TOUR[k]; if (coachShow(Object.assign({}, s, { tour: k }), k + 1 < Samouczek.TOUR.length ? 'Dalej ›' : 'Gotowe')) return; }
+  }
+  $('cNext').onclick = () => { const s = coachStep; if (!s) return; if (s.tour !== undefined) { tour(s.tour + 1); return; } if (s.unlock) { ST.seenFeat[s.unlock] = 1; save(); } else TUT.done(s.id); tutShow(s.ctx); };
   $('cSkip').onclick = () => { TUT.skip(); tutHide(); };
   $('help').onclick = () => { renderMenu(); tour(0); };
-  document.addEventListener('click', e => { if (!coachStep || e.target.closest('#coach') || e.target.closest('#help')) return; if (coachStep.tour === undefined && e.target.closest(coachStep.sel)) TUT.done(coachStep.id); tutHide(); }, true);
+  document.addEventListener('click', e => { if (!coachStep || e.target.closest('#coach') || e.target.closest('#help')) return; if (coachStep.tour === undefined && coachStep.sel && e.target.closest(coachStep.sel)) { if (coachStep.unlock) { ST.seenFeat[coachStep.unlock] = 1; save(); } else TUT.done(coachStep.id); } tutHide(); }, true);
   [['umowa', 'umowa'], ['pickHelper', 'helper'], ['transport', 'transport'], ['renderJob', 'job'], ['timing', 'timing'], ['finish', 'result'], ['renderMenu', 'menu']].forEach(([fn, ctx]) => {
-    const orig = eval(fn); const wrapped = function () { const r = orig.apply(this, arguments); tutShow(ctx); return r; };
+    const orig = eval(fn); const wrapped = function () { const my = ++tutSeq, r = orig.apply(this, arguments); if (tutSeq === my) tutShow(ctx); return r; };   // dymek tylko dla ekranu, na którym skończył się przepływ
     eval(fn + ' = wrapped');
   });
   // okna wyboru z silnika jako dane: tytuł, tekst, wiersze, przyciski

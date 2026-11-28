@@ -17,6 +17,28 @@
     { id: 'kafelki', ctx: 'menu', sel: '.tiles', text: 'Kolejne zlecenia odblokowują się po kolei. Strzałki ◀ ▶ przełączają strony.', when: g => g.done >= 1 },
     { id: 'sekcje', ctx: 'menu', sel: '.accs', text: 'Kontrakty, przetargi i czekanie na telefon są schowane tutaj. Rozwiń, gdy będziesz gotów.', when: g => g.done >= 1 },
   ];
+    /* Funkcje odblokowują się po kolejnych zleceniach (done), żeby nie zalewać nowego gracza opcjami.
+     Weterani (Nowa Gra+, games >= 2) mają wszystko od początku. */
+  const FEATURES = [
+    { id: 'czekanie', at: 1, sel: '#accWait', text: '🔓 Nowość: Czekanie. Gdy brak zleceń, poczekaj na telefon albo się prześpij.' },
+    { id: 'alle', at: 2, sel: '#goAlle', text: '🔓 Nowość: Alle. Kupuj tu narzędzia: lepsza jakość i krótsza robota.' },
+    { id: 'umowa', at: 3, sel: null, text: '🔓 Nowość: umowy. Przed zleceniem ustalisz fakturę, kosztorys i termin.' },
+    { id: 'ekipa', at: 4, sel: '#goCrew', text: '🔓 Nowość: Ekipa. Zatrudnij pomocnika, który skróci robotę.' },
+    { id: 'dojazd', at: 5, sel: null, text: '🔓 Nowość: dojazd. Wybierasz, kto zawozi i czym, a bus może się zepsuć.' },
+    { id: 'siedziba', at: 6, sel: '#goHq', text: '🔓 Nowość: Siedziba. Ulepszaj firmę, żeby brać więcej zleceń.' },
+    { id: 'szafa', at: 7, sel: '#goWardrobe', text: '🔓 Nowość: Szafa. Ubiór wpływa na zaufanie klientów.' },
+    { id: 'finanse', at: 8, sel: '#goFin', text: '🔓 Nowość: Finanse. Pożyczki, podatki i księgowa.' },
+    { id: 'kontrakty', at: 9, sel: '#accKontrakty', text: '🔓 Nowość: Kontrakty. Kilka zleceń u jednego klienta, więcej zarobku.' },
+    { id: 'osiedle', at: 10, sel: '#goOs', text: '🔓 Nowość: Osiedle. Plotki, rywal i twoja renoma.' },
+    { id: 'plan', at: 11, sel: '#goPlan', text: '🔓 Nowość: Plan dnia. Oś czasu twoich zleceń i ekipy.' },
+    { id: 'fabula', at: 12, sel: '#goStory', text: '🔓 Nowość: Fabuła. Wątki i zagadki w tle.' },
+    { id: 'przetargi', at: 14, sel: '#accPrzetargi', text: '🔓 Nowość: Przetargi. Duże zlecenia publiczne, wysokie stawki.' },
+    { id: 'prestiz', at: 25, sel: '#goPrestige', text: '🔓 Nowość: Prestiż. Punkty za udane lata i nowy start z bonusami.' },
+  ];
+  const isOn = (id, g) => { g = g || {}; if ((g.games || 1) >= 2) return true; const f = FEATURES.find(x => x.id === id); return !f || (g.done || 0) >= f.at; };
+  /* Odblokowane, ale jeszcze nieogłoszone (seen to obiekt id→1). */
+  const newly = (g, seen) => FEATURES.filter(f => isOn(f.id, g) && !(seen || {})[f.id]);
+
   /* Pełna wycieczka po menu (przycisk ❓). */
   const TOUR = ['staty', 'zakladki', 'kafelki', 'sekcje'].map(id => STEPS.find(s => s.id === id));
 
@@ -29,7 +51,7 @@
       state: () => st,
       enabled: () => !st.off,
       /* Następny krok dla miejsca w grze albo null. */
-      next(ctx, game) { if (st.off) return null; return STEPS.find(s => s.ctx === ctx && !st.done[s.id] && (!s.when || s.when(game || {}))) || null; },
+      next(ctx, game, skip) { if (st.off) return null; return STEPS.find(s => s.ctx === ctx && !st.done[s.id] && !(skip || []).includes(s.id) && (!s.when || s.when(game || {}))) || null; },
       done(id) { st.done[id] = 1; save(); },
       skip() { st.off = true; save(); },
       resume() { st.off = false; save(); },
@@ -44,12 +66,12 @@
     g = g || {};
     if (g.done === 0) return { text: 'Dotknij kafelka, żeby zacząć pierwsze zlecenie.', action: null };
     if (g.claims > 0) return { text: 'Czeka reklamacja: wróci po kolejnym zleceniu. Warto robić solidniej.', action: null };
-    if (g.fatigue >= 70) return { text: 'Jesteś zmęczony: prześpij się w „Czekanie”, bo zacznie się fuszerka.', action: 'wait' };
-    if (!g.crew && g.money >= 600) return { text: 'Stać cię na pomocnika: zajrzyj do „Ekipa”.', action: 'goCrew' };
-    if (g.toolsWeak && g.money >= 400) return { text: 'Lepsze narzędzia to lepsza jakość: zajrzyj do „Alle”.', action: 'goAlle' };
-    if (g.contractReady && !g.activeContract) return { text: 'Kontrakt płaci więcej: rozwiń „Kontrakty”.', action: 'contracts' };
-    if (g.money >= 3000 && g.hqTier === 0) return { text: 'Masz oszczędności: ulepsz siedzibę, żeby brać więcej.', action: 'goHq' };
+    if (g.fatigue >= 70 && g.waitOn !== false) return { text: 'Jesteś zmęczony: prześpij się w „Czekanie”, bo zacznie się fuszerka.', action: 'wait' };
+    if (!g.crew && g.money >= 600 && g.crewOn !== false) return { text: 'Stać cię na pomocnika: zajrzyj do „Ekipa”.', action: 'goCrew' };
+    if (g.toolsWeak && g.money >= 400 && g.alleOn !== false) return { text: 'Lepsze narzędzia to lepsza jakość: zajrzyj do „Alle”.', action: 'goAlle' };
+    if (g.contractReady && !g.activeContract && g.contractsOn !== false) return { text: 'Kontrakt płaci więcej: rozwiń „Kontrakty”.', action: 'contracts' };
+    if (g.money >= 3000 && g.hqTier === 0 && g.hqOn !== false) return { text: 'Masz oszczędności: ulepsz siedzibę, żeby brać więcej.', action: 'goHq' };
     return { text: 'Wybierz zlecenie albo rozwiń sekcje poniżej.', action: null };
   }
-  return { STEPS, TOUR, create, tip };
+  return { STEPS, TOUR, FEATURES, isOn, newly, create, tip };
 });
