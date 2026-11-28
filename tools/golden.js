@@ -10,7 +10,7 @@ const ver = file => crypto.createHash('sha1').update(fs.readFileSync(file)).dige
 const jsPad = n => (n < 10 ? '0' : '') + n;
 const clone = v => JSON.parse(JSON.stringify(v));
 /* Argument {"$rng": ziarno} to generator: w JS funkcja lcg(ziarno), w Godocie obiekt Rng. */
-const DATA_JS = { roboty: () => mod('jobs.js').JOBS, klienci: () => mod('jobs.js').CLIENTS };
+const DATA_JS = { roboty: () => mod('jobs.js').JOBS, klienci: () => mod('jobs.js').CLIENTS, kandydaci: () => Object.fromEntries(mod('ekipa.js').CANDIDATES.map(c => [c.id, c])) };
 /* {"$data": "roboty", "id": "kran"} to wpis z data/*.json (w Godocie ładowany z pliku, w JS brany z modułu). */
 const rngify = a => (a && typeof a === 'object' && !Array.isArray(a) && '$rng' in a ? lcg(a.$rng) : (a && typeof a === 'object' && !Array.isArray(a) && '$data' in a ? clone(DATA_JS[a.$data]()[a.id]) : a));
 const mod = (file) => require(path.join(SRC, file));
@@ -189,6 +189,105 @@ const MODULES = {
           if (pi % 3 === 0 && ci % 3 === 0) results.push(clone(M.evaluate(clone(j), clone(picks), clone(J.CLIENTS[c]), adj ? clone(adj) : undefined))); }); }); }
     results.forEach((res, i) => { const c = cl[i % cl.length]; for (let seed = 1; seed <= 3; seed++) { add('roll_claim', 'rollClaim', [res, { $rng: seed }]); add('client_comment', 'clientComment', [{ $data: 'klienci', id: c }, res, { $rng: seed }]); } });
     return { source: 'prototypes/janusz/fuszerka.js', cases };
+  },
+  finanse() {
+    const M = mod('finanse.js'), cases = [], add = adder(cases, M), r = lcg(91), L = Object.keys(M.LENDERS);
+    add('fresh', 'fresh', []);
+    const fins = [M.fresh()]; let f = M.fresh();
+    for (const [lid, amt] of [['kuzyn', 800], ['gienek', 1200], ['bank', 3000], ['gienek', 500], ['kuzyn', 600]]) { f = M.takeLoan(f, lid, amt, 3).fin; fins.push(f); }
+    f = M.addDebt(f, 'gienek', 2500); fins.push(f); const poor = JSON.parse(JSON.stringify(f)); poor.loans.forEach(l => { l.missed = 2; }); fins.push(poor);
+    for (const x of fins) { add('debt', 'debt', [x]); x.loans.forEach(l => { add('min_pay', 'minPay', [l]); add('collection', 'collection', [l]); for (const ms of [0, 1, 2, 3, 4]) add('collection', 'collection', [Object.assign({}, l, { missed: ms })]); });
+      for (const money of [0, 5, 100, 400, 999.5, 5000]) { add('settle', 'settle', [x, money]); for (const lo of x.loans) { add('repay', 'repay', [x, lo.id, 300, money]); } add('repay', 'repay', [x, 99, 10, money]); add('pay_tax', 'payTax', [Object.assign(JSON.parse(JSON.stringify(x)), {}), money]); }
+      add('upkeep', 'upkeep', [x]); add('hire_accountant', 'hireAccountant', [x, 100.5]); add('hire_accountant', 'hireAccountant', [x, 2000]); add('decay_risk', 'decayRisk', [x]); }
+    for (const lid of L.concat(['xxx'])) for (const amt of [0, 100, 1000, 1500, 1501, 3000, 5000, 6000]) for (const rt of [0, 2.4, 2.5, 5]) for (const x of [fins[0], fins[3], fins[6]]) add('take_loan', 'takeLoan', [x, lid, amt, rt]);
+    for (const lid of L) add('add_debt', 'addDebt', [fins[2], lid, 777]);
+    for (let i = 0; i < 40; i++) { const x = JSON.parse(JSON.stringify(M.fresh())); x.tax = { risk: num(r, 0, 100, 1), unreported: num(r, 0, 5000, 1), due: num(r, 0, 900, 1), accountant: r() < 0.5 };
+      for (const payout of [0, 100, 333.3, 800]) for (const inv of [true, false]) add('add_income', 'addIncome', [x, payout, inv]);
+      for (const mods of [undefined, {}, { cover: true }, { force: true }, { cover: true, force: true }]) { add('audit_chance', 'auditChance', mods ? [x, mods] : [x]); for (let seed = 1; seed <= 3; seed++) add('roll_audit', 'rollAudit', [x, mods || {}, { $rng: seed + i }]); } }
+    return { source: 'prototypes/janusz/finanse.js', cases };
+  },
+  osiedle() {
+    const M = mod('osiedle.js'), cases = [], add = adder(cases, M), r = lcg(55), ids = Object.keys(M.CONTACTS);
+    add('fresh', 'fresh', []);
+    const oss = [M.fresh(), { contacts: { urzad: { trust: 20, owes: 0 }, hurt: { trust: 50, owes: 2 }, sasiad: { trust: 5, owes: 3 } }, gossip: 70, rival: { name: 'Bogdan-Bud', power: 60, grudge: 40 } }, { contacts: { policja: { trust: 99, owes: 1 } }, gossip: 3, rival: { name: 'Bogdan-Bud', power: 5, grudge: 0 } }];
+    for (const os of oss) { add('owed_contact', 'owedContact', [os]); add('gossip_mult', 'gossipMult', [os]);
+      for (const id of ids.concat(['xxx'])) for (const money of [0, 49.5, 50, 100, 150, 999]) { add('meet', 'meet', [os, id, money]); add('repay_favor', 'repayFavor', [os, id, money]); } for (const id of ids.concat(['xxx'])) add('use_favor', 'useFavor', [os, id]);
+      for (const st of [1, 2, 3, 4, 5]) for (const g of [undefined, 0.4, 1.6]) for (const sc of [false, true]) add('update_gossip', 'updateGossip', [os, Object.assign({ stars: st, scandal: sc }, g === undefined ? {} : { gossipy: g })]);
+      for (const ctx of [{ rating: 2.2, tier: 0 }, { rating: 4.5, tier: 5 }, { rating: 3, tier: 2 }]) { add('strength', 'strength', [ctx]); add('undercut', 'undercut', [os, ctx]); }
+      for (let seed = 1; seed <= 25; seed++) { const crew = [0, 1, 2].map(i => ({ id: 'w' + i, mood: num(r, 5, 90, 0) })); add('tick_rival', 'tickRival', [os, { rating: 3, tier: 1, crew }, { $rng: seed }]); add('tick_rival', 'tickRival', [os, { rating: 3, tier: 1 }, { $rng: seed }]); } }
+    return { source: 'prototypes/janusz/osiedle.js', cases };
+  },
+  ekipa() {
+    const M = mod('ekipa.js'), cases = [], add = adder(cases, M), r = lcg(14), cand = M.CANDIDATES;
+    for (const c of cand) add('new_worker', 'newWorker', [{ $data: 'kandydaci', id: c.id }]);
+    for (const m of [0, 19, 20, 39.9, 40, 59, 60, 79.9, 80, 100]) { add('mood_label', 'moodLabel', [m]); add('mood_emoji', 'moodEmoji', [m]); }
+    const mk = () => { const w = M.newWorker(cand[Math.floor(r() * cand.length)]); w.mood = num(r, 0, 100, 0); w.owed = r() < 0.5 ? 0 : num(r, 0, 500, 0); w.strikes = Math.floor(r() * 3); w.grudge = r() < 0.3 ? 0 : num(r, 0, 100, 0); w.gratitude = r() < 0.5 ? 0 : num(r, 0, 100, 0); if (r() < 0.2) { delete w.diligence; } return w; };
+    const states = ['trzezwy', 'kac', 'po-piwie', 'pijany', 'xxx', undefined];
+    for (let i = 0; i < 60; i++) { const w = mk();
+      add('risk', 'risk', [w]); add('risk', 'risk', [w, { night: true }]); for (let seed = 1; seed <= 3; seed++) { add('attendance', 'attendance', [w, { $rng: seed + i }, {}]); add('attendance', 'attendance', [w, { $rng: seed + i }, { night: true }]); add('walks_out', 'walksOut', [w, { $rng: seed + i }]); }
+      for (const s of states) { add('helper_effect', 'helperEffect', s === undefined ? [w] : [w, s]); add('sloppy', 'sloppy', [w, s === undefined ? null : s, { $rng: i + 1 }]); }
+      for (const o of ['dobrze', 'skrot', 'fusz']) add('moral_friction', 'moralFriction', [w, o]);
+      add('demand', 'demand', [w]); add('quits', 'quits', [w]); for (const acc of [true, false]) add('answer_demand', 'answerDemand', [w, acc, 120]); }
+    for (let i = 0; i < 50; i++) { const ws = [mk(), mk(), mk()].map((w, k) => Object.assign(w, { id: 'w' + k })), pay = {}; ws.forEach(w => { const x = r(); pay[w.id] = x < 0.15 ? 0 : x < 0.5 ? w.wage : x < 0.8 ? w.wage + w.owed : Math.round(w.wage * 1.5 + w.owed); }); if (r() < 0.2) delete pay.w1;
+      add('apply_pay', 'applyPay', [ws, pay, r() < 0.5 ? {} : { patienceBonus: num(r, -5, 15, 1) }]); add('default_pay', 'defaultPay', [ws, Math.floor(r() * 900)]); for (let seed = 1; seed <= 3; seed++) add('side_gigs', 'sideGigs', [ws, { $rng: seed + i }]); }
+    return { source: 'prototypes/janusz/ekipa.js', cases };
+  },
+  swiat() {
+    const M = mod('swiat.js'), cases = [], add = adder(cases, M), r = lcg(63), cand = mod('ekipa.js').CANDIDATES, E = mod('ekipa.js');
+    add('new_world', 'newWorld', []);
+    const mk = () => { const w = E.newWorker(cand[Math.floor(r() * cand.length)]); w.mood = num(r, 0, 100, 0); w.alcohol = r() < 0.15 ? undefined : num(r, 0, 1, 2); w.license = r() < 0.5; if (r() < 0.2) w.licenseStrikes = 1; w.driving = r() < 0.15 ? undefined : num(r, 0, 1, 2); return w; };
+    const worlds = [{ heat: 0.25 }, { heat: 0.7, night: true }, { heat: 0.05, accMult: 0.55 }, { heat: 0.4, accMult: 0.8, night: true }, { heat: 0.9, night: false, accMult: 1.4 }];
+    for (let i = 0; i < 40; i++) { const w = mk();
+      for (const ctx of [{}, { paydayEve: true }, { night: true }, { paydayEve: true, night: true }]) for (let seed = 1; seed <= 3; seed++) add('roll_state', 'rollState', [w, ctx, { $rng: seed + i }]);
+      for (const world of worlds) for (const st of ['trzezwy', 'kac', 'po-piwie', 'pijany']) { for (const mode of ['worker', 'owner', 'courier']) add('drive_risk', 'driveRisk', [w, st, world, mode]);
+        for (let seed = 1; seed <= 4; seed++) for (const mode of ['worker', 'owner', 'courier']) add('resolve_drive', 'resolveDrive', [mode === 'worker' ? w : (mode === 'owner' ? null : null), st, world, mode, { $rng: seed * 7 + i }]); }
+      for (let seed = 1; seed <= 8; seed++) add('resolve_drive', 'resolveDrive', [w, ['trzezwy', 'kac', 'po-piwie', 'pijany'][seed % 4], worlds[seed % 5], 'worker', { $rng: seed + i * 13 }]); }
+    for (const p of [0, 0.079, 0.08, 0.19, 0.2, 0.5]) add('band', 'band', [p]);
+    for (let i = 0; i < 40; i++) { const w = mk(); for (let seed = 1; seed <= 12; seed++) { const st = ['trzezwy', 'kac', 'po-piwie', 'pijany'][seed % 4], res = M.resolveDrive(JSON.parse(JSON.stringify(w)), st, worlds[seed % 5], 'worker', lcg(seed + i * 5)); if (seed === 1) add('aftermath_options', 'aftermathOptions', [w, res]); if (res.incident) { add('aftermath_options', 'aftermathOptions', [w, res]); for (const ch of ['kryj', 'potracaj', 'ostrzez', 'zwolnij', 'xxx']) add('apply_aftermath', 'applyAftermath', [w, ch, res]); } } }
+    add('aftermath_options', 'aftermathOptions', [null, { incident: true, cost: 100 }]);
+    for (const h of [0.05, 0.25, 0.6, 0.9]) for (const d of [undefined, 0, 0.1, -0.2]) add('tick_world', 'tickWorld', d === undefined ? [{ heat: h }] : [{ heat: h }, d]);
+    add('tick_workers', 'tickWorkers', [[{ id: 'a', outJobs: 2 }, { id: 'b', outJobs: 0 }, { id: 'c', outJobs: 1 }]]);
+    return { source: 'prototypes/janusz/swiat.js', cases };
+  },
+  siedziba() {
+    const M = mod('siedziba.js'), cases = [], add = adder(cases, M), r = lcg(37);
+    add('fresh', 'fresh', []);
+    const hqs = [M.fresh()]; for (let i = 0; i < 40; i++) { const hq = M.fresh(); hq.tier = Math.floor(r() * 6); Object.keys(hq.up).forEach(k => { hq.up[k] = Math.floor(r() * 4); }); hq.assets.bus = Math.floor(r() * 4); hqs.push(hq); }
+    for (const hq of hqs) { add('clone', 'clone', [hq]); add('next_tier', 'nextTier', [hq]); add('effects', 'effects', [hq]); add('loot_value', 'lootValue', [hq]);
+      for (const ex of [undefined, 0, 500, 3000]) { add('attractiveness', 'attractiveness', ex === undefined ? [hq] : [hq, ex]); add('theft_chance', 'theftChance', ex === undefined ? [hq] : [hq, ex]); }
+      for (const money of [0, 99.5, 250, 1000, 50000, 1e6]) { add('buy_tier', 'buyTier', [hq, money]); for (const [g, ks] of [['up', Object.keys(hq.up)], ['assets', ['bus']]]) for (const k of ks) { add('next_level', 'nextLevel', [g, k, hq]); add('buy', 'buy', [hq, g, k, money]); } }
+      for (let seed = 1; seed <= 6; seed++) for (const ex of [undefined, 0, 800]) add('resolve_theft', 'resolveTheft', ex === undefined ? [hq, { $rng: seed }] : [hq, { $rng: seed }, ex]);
+      const hist = [{ index: 10 }, { index: 55 }, { index: 30 }, { index: 80 }], ratings = [5, 4, 3, 5, 2, 4, 4, 5, 3, 1, 5, 4];
+      for (const [h, rt, oc, ts] of [[[], [], 0, 0], [hist, ratings, 2, 0.5], [hist.slice(0, 2), ratings.slice(0, 3), 0, 1], [hist, [], 5, 2]]) add('rating', 'rating', [hq, h, rt, oc, ts]); }
+    for (const st of [1, 2, 2.5, 3.7, 5]) for (const d of [undefined, 0, 6, 12]) add('payout_mult', 'payoutMult', d === undefined ? [st] : [st, d]);
+    return { source: 'prototypes/janusz/siedziba.js', cases };
+  },
+  fabula() {
+    const M = mod('fabula.js'), cases = [], add = adder(cases, M), ids = M.BEATS.map(b => b.id);
+    add('fresh', 'fresh', []);
+    const ctxs = []; for (const done of [0, 1, 2, 4, 5, 7, 8, 12, 18, 30]) for (const extra of [{}, { crew: ['kacper'], flags: { kacper_prawko: true } }, { crew: ['kacper'], accountant: true, taxRisk: 40, owedContact: 'urzad', rating: 3, tier: 1, gossip: 70 }, { crew: [], rating: 2.0, tier: 0, flags: { sprzedane: true }, fusz: 10 }, { rating: 4.5, fusz: 20, tier: 3 }, { rating: 3.0, tier: 3, fusz: 50 }]) ctxs.push(Object.assign({ done, crew: [], flags: {} }, extra));
+    const stories = [M.fresh(), { fired: ['spadek'], flags: {}, log: [], ending: null }, { fired: ['spadek', 'gienek', 'bogdan'], flags: { gienek_rata: true }, log: [{ beat: 'spadek', title: 'x', choice: 'y' }], ending: null }, { fired: ids, flags: {}, log: [], ending: null }];
+    for (const c of ctxs) { add('ending', 'ending', [c]); for (const s of stories) add('due', 'due', [s, c]); for (let seed = 1; seed <= 3; seed++) add('roll_mystery', 'rollMystery', [c, { $rng: seed }]); }
+    for (const s of stories) for (const b of M.BEATS) b.choices.forEach((ch, i) => { add('resolve', 'resolve', [s, b.id, i]); for (const gos of [0, 59, 60, 100]) cases.push({ fn: 'choice_available', args: [b.id, i, { gossip: gos }], out: M.choiceAvailable(ch, { gossip: gos }) }); });
+    for (const idx of [0, 15, 16, 39, 40, 99]) add('resolve_mystery', 'resolveMystery', [{ index: idx }]);
+    return { source: 'prototypes/janusz/fabula.js', cases };
+  },
+  ubrania() {
+    const M = mod('ubrania.js'), J = mod('jobs.js'), cases = [], add = adder(cases, M), r = lcg(48), outfits = Object.keys(M.OUTFITS), clients = Object.keys(M.TASTE).concat(['nieznany']), jobs = Object.keys(J.JOBS).concat(['nieznana']);
+    add('fresh', 'fresh', []); for (const j of jobs) add('messy', 'messy', [j]);
+    const items = []; for (const id of outfits) for (const cond of [100, 60, 5]) for (const dirty of [false, true]) for (const smell of [false, true]) items.push({ uid: 1 + items.length, id, cond, dirty, smell });
+    for (const it of items) for (const c of clients) for (const ctx of [undefined, {}, { formal: true }, { job: 'malowanie' }, { formal: true, job: 'kran' }]) { add('impression', 'impression', ctx === undefined ? [it, c] : [it, c, ctx]); add('effect', 'effect', ctx === undefined ? [it, c] : [it, c, ctx]); }
+    const wards = [M.fresh(), { owned: [{ uid: 1, id: 'wlasne', cond: 100, dirty: false, smell: false }, { uid: 2, id: 'garnitur', cond: 80, dirty: false, smell: false }, { uid: 3, id: 'dres', cond: 12, dirty: true, smell: true }], worn: 2, nextUid: 4, crew: { a: { id: 'tshirt', cond: 90 }, b: { id: 'kurtka', cond: 25 }, c: { id: 'kombinezon', cond: 10 } } }, { owned: [{ uid: 1, id: 'wlasne', cond: 100, dirty: false, smell: false }, { uid: 5, id: 'lux', cond: 3, dirty: true, smell: false }], worn: 5, nextUid: 6, crew: {} }];
+    for (const w of wards) { add('current', 'current', [w]); for (const j of jobs) for (let seed = 1; seed <= 4; seed++) add('after_job', 'afterJob', [w, j, { $rng: seed }]);
+      for (const uid of [1, 2, 3, 5, 99]) { add('wash', 'wash', [w, uid, 20]); add('wash', 'wash', [w, uid, 5]); add('wear', 'wear', [w, uid]); add('sell', 'sell', [w, uid]); }
+      for (const id of outfits.concat(['xxx'])) for (const money of [0, 100, 5000]) { add('buy', 'buy', [w, id, money]); add('buy', 'buy', [w, id, money, 0.75]); add('buy', 'buy', [w, id, money, 1, { price: 33, cond: 55, smell: true }]); add('buy', 'buy', [w, id, money, 1, {}]); }
+      for (const id of Object.keys(M.UNIFORMS).concat(['xxx'])) for (const money of [0, 100, 5000]) add('buy_uniform', 'buyUniform', [w, 'z', id, money]);
+      const crew = [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }];
+      for (const wid of ['a', 'b', 'c', 'd']) { add('uniform_of', 'uniformOf', [w, wid]); for (const sg of [undefined, 0, 1, 3, 9]) { add('uniform_cred', 'uniformCred', sg === undefined ? [w, wid] : [w, wid, sg]); add('crew_sat', 'crewSat', sg === undefined ? [w, wid] : [w, wid, sg]); } for (const j of jobs.slice(0, 5)) add('uniform_after_job', 'uniformAfterJob', [w, wid, j]); }
+      for (const cr of [[], crew, crew.slice(0, 2), [{ id: 'd' }]]) { add('bhp_ok', 'bhpOk', [w, cr]); add('crew_mood', 'crewMood', [w, cr]); for (const sg of [undefined, 2]) add('crew_cred', 'crewCred', sg === undefined ? [w, cr] : [w, cr, sg]); } }
+    for (const d of [0, 1, 2, 7, 30, 100, 365, 1000, 123456]) add('lumpeks', 'lumpeks', [d]);
+    for (const s of [undefined, 0, 1, 2, 3, 5]) add('logo_mult', 'logoMult', s === undefined ? [] : [s]);
+    return { source: 'prototypes/janusz/ubrania.js', cases };
   },
   rng() {
     const cases = [];

@@ -55,3 +55,5 @@ Napisz `roboty/<id>.rob` (szablon: `node tools/nowa_robota.js --szablon`), uruch
 - Stopniowe odblokowania: `Samouczek.FEATURES` (próg = liczba zakończonych zleceń; Nowa Gra+ ma wszystko od początku). Start: tylko kafelki; po 1 zleceniu Czekanie, 2 Alle, 3 umowy, 4 Ekipa, 5 dojazd, 6 Siedziba, 7 Szafa, 8 Finanse, 9 Kontrakty, 10 Osiedle, 11 Plan dnia, 12 Fabuła, 14 Przetargi, 25 Prestiż. Nowość ogłasza dymek po powrocie do menu. Harness domyślnie odblokowuje wszystko (`progressive:true` włącza stopniowo).
 
 - G1: nowy moduł Godota = `janusz_godot/core/<m>.gd` + generator przypadków w `MODULES` w `tools/golden.js` (+ dane w `tools/export_dane.js`, jeśli moduł ich potrzebuje) + `./tests/run.sh`. Parytet 16119 przypadków dla 18 modułów.
+
+- G2: porty `ekipa`, `swiat`, `siedziba`, `finanse`, `osiedle`, `fabula`, `ubrania` (25 modułów, 47803 przypadki parytetu).

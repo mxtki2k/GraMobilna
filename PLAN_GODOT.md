@@ -105,3 +105,11 @@ ZROBIONE. Rdzeń ekonomii przeniesiony do GDScript z parytetem JS: `fuszerka`, `
 - Złote dane (`tests/golden/`, ok. 4,5 MB) nie są w git: `tests/run.sh` je generuje. Argumenty `{"$rng": ziarno}` i `{"$data": "roboty", "id": "kran"}` w złotych danych oznaczają generator LCG i wpis z `data/`.
 - Pułapki znalezione przy porcie: `sort` w JS jest stabilny (ranking i najlepszy/najgorszy miesiąc robione ręcznie), `||` traktuje 0 jak brak (`_or`), klucze `lines` w JSON są tekstami (`"5"`, nie liczbą), `Math.round` (`Mathx.round_js`), `exp()` w V8 i w libm mogą się różnić na ostatnim bicie (w praktyce zgodne w całych testach).
 - Do G2: ekipa, świat (kierowcy), siedziba, finanse, osiedle, fabuła, ubrania.
+
+## Status G2
+ZROBIONE. Świat i firma w GDScript z parytetem JS: `ekipa`, `swiat` (kierowcy, alkohol, policja, wypadki), `siedziba`, `finanse`, `osiedle`, `fabula`, `ubrania` w `janusz_godot/core/`. Razem z G0 i G1 parytet obejmuje 25 modułów i 47803 przypadki, 0 różnic (`./tests/run.sh`, kod wyjścia 0). Bramka spełniona.
+- Nowe dane z JS (`tools/export_dane.js`): `kandydaci.json`, `siedziba.json`, `osiedle.json`, `fabula.json`, `ubrania.json`. Sceny fabularne to dane (tekst, wybory, skutki), a warunki `when` i `requires` z JS są w `fabula.gd` (JSON nie przenosi funkcji).
+- Pomocnik `Mathx.num_str` odtwarza sklejanie liczb w tekście jak w JS (np. 500, nie 500.0). Argumenty `{"$data": "kandydaci", "id": "kacper"}` w złotych danych to wpis z `data/`.
+- Pułapki z G2: prawdziwość wartości (`!!c.owedContact`) liczona ręcznie dla tekstu, null i bool, `Object.assign` zastąpione `duplicate(true)` i `merge`, kolejność wywołań generatora (np. `resolveTheft`, `lumpeks`) zachowana co do jednego losowania, sortowania stabilne wstawiane ręcznie (`defaultPay`, kolejność rat w `settle`).
+- Złote dane mają już 17 MB (poza gitem); jeśli CI zwolni, ograniczyć liczbę ziaren w `swiat` i `siedziba`.
+- Zostaje do G3: alledrogo, kontrakty, przetargi, zlecenia_ekipy, roboty (dane i niespodzianki), generator danych.

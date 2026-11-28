@@ -12,3 +12,10 @@ fs.writeFileSync(path.join(OUT, 'obszary.json'), JSON.stringify(Sp.AREAS)); cons
 const Jb = require(path.join(SRC, 'jobs.js'));
 fs.writeFileSync(path.join(OUT, 'roboty.json'), JSON.stringify(Jb.JOBS)); console.log('data/roboty.json: ' + Object.keys(Jb.JOBS).length + ' robót');
 fs.writeFileSync(path.join(OUT, 'klienci.json'), JSON.stringify(Jb.CLIENTS)); console.log('data/klienci.json: ' + Object.keys(Jb.CLIENTS).length + ' klientów');
+const Ek = require(path.join(SRC, 'ekipa.js')), Si = require(path.join(SRC, 'siedziba.js')), Os = require(path.join(SRC, 'osiedle.js')), Fa = require(path.join(SRC, 'fabula.js')), Ub = require(path.join(SRC, 'ubrania.js'));
+fs.writeFileSync(path.join(OUT, 'kandydaci.json'), JSON.stringify(Object.fromEntries(Ek.CANDIDATES.map(c => [c.id, c]))));
+fs.writeFileSync(path.join(OUT, 'siedziba.json'), JSON.stringify({ TIERS: Si.TIERS, UPGRADES: Si.UPGRADES, ASSETS: Si.ASSETS }));
+fs.writeFileSync(path.join(OUT, 'osiedle.json'), JSON.stringify({ CONTACTS: Os.CONTACTS, GOSSIP: Os.GOSSIP }));
+fs.writeFileSync(path.join(OUT, 'fabula.json'), JSON.stringify(Fa.BEATS));   // funkcje (when, requires) JSON pomija: warunki są w fabula.gd
+fs.writeFileSync(path.join(OUT, 'ubrania.json'), JSON.stringify({ OUTFITS: Ub.OUTFITS, UNIFORMS: Ub.UNIFORMS, TASTE: Ub.TASTE, MESSY: Ub.MESSY }));
+console.log('data: kandydaci, siedziba, osiedle, fabula (' + Fa.BEATS.length + ' scen), ubrania');

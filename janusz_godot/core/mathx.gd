@@ -46,3 +46,10 @@ static func _pl_int(n: float) -> String:
 			if cnt % 3 == 0 and i > 0:
 				out = NBSP + out
 	return ("-" if neg else "") + out
+
+
+## Liczba jak w JS przy sklejaniu tekstu: całkowite bez ".0" (reszta tak, jak str()).
+static func num_str(x: float) -> String:
+	if x == floor(x) and absf(x) < 1.0e15:
+		return str(int(x))
+	return str(x)
