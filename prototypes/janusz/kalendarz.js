@@ -38,5 +38,5 @@
   /* Zimą zimny lokal obniża nastrój. Komfort siedziby (liczba z siedziba.js) łagodzi. */
   function moodPenalty(season, comfort) { return season === 'zima' ? clamp(8 - comfort * 0.4, 0, 8) : 0; }
 
-  return { SEASONS, DAYS_PER_SEASON, seasonOf, demandMult, weather, moodPenalty };
+  return { SEASONS, DAYS_PER_SEASON, DEMAND, seasonOf, demandMult, weather, moodPenalty };
 });

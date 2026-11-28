@@ -72,7 +72,12 @@ func _run_module(name: String) -> void:
 func _fix_args(a: Array) -> Array:
 	var out: Array = []
 	for v in a:
-		if typeof(v) == TYPE_FLOAT and v == floor(v) and absf(v) < 9.0e15:
+		if typeof(v) == TYPE_DICTIONARY and v.has("$data"):
+			var tbl = JSON.parse_string(FileAccess.get_file_as_string("res://data/%s.json" % v["$data"]))
+			out.append(tbl[v.id].duplicate(true))
+		elif typeof(v) == TYPE_DICTIONARY and v.has("$rng"):
+			out.append(load("res://core/rng.gd").new(int(v["$rng"])))
+		elif typeof(v) == TYPE_FLOAT and v == floor(v) and absf(v) < 9.0e15:
 			out.append(int(v))
 		else:
 			out.append(v)
